@@ -38,6 +38,24 @@ public sealed class ProjectStore
         return backup;
     }
 
+    public IReadOnlyList<string> ListRecoveryCopies(string path)
+    {
+        var full = LocalPath(path);
+        var prefix = RecoveryPrefix(full);
+        const string extension = ".bcproj";
+        return Directory.EnumerateFiles(Path.GetDirectoryName(full)!)
+            .Where(p =>
+            {
+                var name = Path.GetFileName(p);
+                return name.StartsWith(prefix, StringComparison.Ordinal) &&
+                       name.EndsWith(extension, StringComparison.Ordinal) &&
+                       name.Length == prefix.Length + 32 + extension.Length &&
+                       Guid.TryParseExact(name.Substring(prefix.Length, 32), "N", out _) &&
+                       new FileInfo(p).LinkTarget is null;
+            })
+            .Order(StringComparer.Ordinal).ToArray();
+    }
+
     public ProjectSnapshot Create(string path, Guid projectId, JsonElement data)
         => Write(LocalPath(path), projectId, 1, data, null);
 
@@ -95,10 +113,9 @@ public sealed class ProjectStore
                 File.Move(temp, full, overwrite: false);
             else
             {
-                if (!Matches(full, previous))
-                    throw new ProjectConflictException("Проект изменён во время записи.");
                 CheckBackup(full + ".bak", previous);
-                File.Replace(temp, full, full + ".bak");
+                ReplaceWithVerifiedDisplacement(temp, full, previous);
+
             }
             return saved;
         }
@@ -106,6 +123,35 @@ public sealed class ProjectStore
         {
             if (File.Exists(temp)) File.Delete(temp);
         }
+    }
+
+    private static string RecoveryPrefix(string full) => "." + Path.GetFileName(full) + ".recovery.";
+
+    private static void ReplaceWithVerifiedDisplacement(string temp, string full, ProjectSnapshot previous)
+    {
+        RejectLink(full);
+        var displaced = Path.Combine(Path.GetDirectoryName(full)!, RecoveryPrefix(full) + Guid.NewGuid().ToString("N") + ".bcproj");
+        using (var guard = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+        {
+            if (!SameRevision(guard, previous))
+                throw new ProjectConflictException("Проект изменён во время записи. Сохраните копию.");
+            File.Replace(temp, full, displaced);
+        }
+
+        // Replace may succeed while external software atomically swaps the name. Never drop
+        // the displaced bytes: they become the ordinary backup only if they were the exact revision we read.
+        if (!Matches(displaced, previous))
+            throw new ProjectConflictException($"Обнаружена внешняя правка. Обе версии сохранены; копия: {Path.GetFileName(displaced)}.");
+        CheckBackup(full + ".bak", previous);
+        File.Move(displaced, full + ".bak", overwrite: true);
+    }
+
+    private static bool SameRevision(FileStream stream, ProjectSnapshot previous)
+    {
+        var actual = Decode(ReadBounded(stream));
+        return actual.ProjectId == previous.ProjectId && actual.Revision == previous.Revision &&
+            actual.SourceSchemaVersion == previous.SourceSchemaVersion &&
+            StringComparer.Ordinal.Equals(actual.Fingerprint, previous.Fingerprint);
     }
 
     private static void CheckBackup(string path, ProjectSnapshot? previous)
@@ -139,10 +185,8 @@ public sealed class ProjectStore
         if (!File.Exists(path)) return false;
         try
         {
-            var actual = Decode(ReadBounded(path));
-            return actual.ProjectId == previous.ProjectId && actual.Revision == previous.Revision &&
-                   actual.SourceSchemaVersion == previous.SourceSchemaVersion &&
-                   StringComparer.Ordinal.Equals(actual.Fingerprint, previous.Fingerprint);
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            return SameRevision(stream, previous);
         }
         catch (FormatException) { return false; }
         catch (UnsupportedProjectVersionException) { return false; }
@@ -164,6 +208,11 @@ public sealed class ProjectStore
     private static byte[] ReadBounded(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return ReadBounded(stream);
+    }
+
+    private static byte[] ReadBounded(FileStream stream)
+    {
         var length = stream.Length;
         if (length is <= 0 or > MaxFileBytes)
             throw new FormatException("Неверный размер файла проекта.");

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BendCalc.Infrastructure.Projects;
+using BendCalc.Infrastructure.Export;
 
 var folder = Directory.CreateTempSubdirectory("bendcalc-storage-tests-");
 try
@@ -67,9 +68,24 @@ try
     Equal(second.Fingerprint, store.ReadBackup(path).Fingerprint);
     File.Copy(legacy, migratedPath + ".bak");
     Throws<ProjectConflictException>(() => store.ReadBackup(migratedPath));
+    var recoveryPath = Path.Combine(folder.FullName, ".скоба.bcproj.recovery." + Guid.NewGuid().ToString("N") + ".bcproj");
+    File.Copy(foreignPath, recoveryPath);
+    Equal(recoveryPath, store.ListRecoveryCopies(path).Single());
+    Equal(store.Open(foreignPath).Fingerprint, store.Open(recoveryPath).Fingerprint);
     var huge = Path.Combine(folder.FullName, "huge.bcproj");
     using (var f = File.Create(huge)) f.SetLength(ProjectStore.MaxFileBytes + 1L);
     Throws<FormatException>(() => store.Open(huge));
+    var csv = CsvExport.Render(["Обозначение", "Длина", "Примечание"], [[
+        CsvValue.Text("=1+1"), CsvValue.Number(12.5m), CsvValue.Text("гайка,\"А\"\nстрока")
+    ], [
+        CsvValue.Text("  @опасно"), CsvValue.Number(-2m), CsvValue.Text("\tформула")
+    ]]);
+    Equal("Обозначение,Длина,Примечание\r\n'=1+1,12.5,\"гайка,\"\"А\"\"\nстрока\"\r\n'  @опасно,-2,\"'\tформула\"\r\n", csv);
+    Throws<ArgumentException>(() => CsvExport.Render(["a", "b"], [[CsvValue.Text("one")]]));
+    var pathCsv = Path.Combine(folder.FullName, "выгрузка.csv");
+    CsvExport.WriteNew(pathCsv, ["Поле"], [[CsvValue.Text("значение")]]);
+    Throws<IOException>(() => CsvExport.WriteNew(pathCsv, ["Поле"], [[CsvValue.Text("не перезаписывать")]]));
+    Equal("Поле\r\nзначение\r\n", File.ReadAllText(pathCsv));
     Console.WriteLine("PASS: versioning, Russian drafts, CAS conflicts, backup, invalid JSON, size limit and migration.");
 }
 finally { folder.Delete(recursive: true); }
