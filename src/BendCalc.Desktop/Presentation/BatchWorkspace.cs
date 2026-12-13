@@ -10,6 +10,8 @@ public sealed partial class BatchWorkspace : Observable
     public const int MaximumRows = 2000;
     private BatchDraft draft = BatchDraft.Empty;
     private readonly Action<BatchDraft> record;
+    private object commonSession = new();
+    internal event Action? Recalculated;
     private BatchRow? selected;
     private string query = "", filter = "all";
     private IReadOnlyDictionary<string, string> units = ImmutableDictionary<string, string>.Empty;
@@ -220,12 +222,14 @@ public sealed partial class BatchWorkspace : Observable
         units = Columns.ToDictionary(c => c.Key, c => c.Unit);
         Targets = [new("$designation", "Обозначение"), new("$number", "Исполнение"), new("$name", "Наименование"),
             new("$note", "Примечание"), new("$quantity", "Количество"), .. Columns.Select(c => new Choice(c.Key, c.Label))];
+        var session = commonSession = new object();
         Common = Columns.Select(c =>
         {
             string value = Pattern.Common[c.Key];
             return new Field(c.Key, c.Label, c.Unit, () => value, s =>
             {
-                if (!Pattern.Common.ContainsKey(c.Key) || s.Length > ExpressionEngine.MaxExpressionChars) return;
+                if (!ReferenceEquals(session, commonSession) || !Pattern.Common.ContainsKey(c.Key) ||
+                    s.Length > ExpressionEngine.MaxExpressionChars) return;
                 value = s;
                 var pattern = Pattern with { Common = Pattern.Common.SetItem(c.Key, s) };
                 Update(draft with { Template = pattern });
@@ -241,6 +245,7 @@ public sealed partial class BatchWorkspace : Observable
         try { foreach (var row in Rows) row.Checked = marked.Contains(row.Uid); }
         finally { suppressMarks = false; }
         ProjectRows(desired);
+        Recalculated?.Invoke();
         Changed(string.Empty);
     }
     private void Prepare() => CommonExpressions = Columns.Select(c => c.Expression(Pattern.Common[c.Key])).ToArray();
@@ -261,5 +266,9 @@ public sealed partial class BatchWorkspace : Observable
         Update(draft with { Rows = draft.Rows.SetItem(source.Position, updated) });
         return true;
     }
-    internal void RowUpdated() => ProjectRows(selected?.Uid);
+    internal void RowUpdated()
+    {
+        ProjectRows(selected?.Uid);
+        Recalculated?.Invoke();
+    }
 }

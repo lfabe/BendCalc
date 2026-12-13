@@ -243,7 +243,7 @@
                 <ui:BlankView x:Name="BlankPanel"/>
             </TabItem>
             <TabItem x:Name="BatchTab" Header="Исполнения">
-                <ui:BatchPane/>
+                <ui:BatchPane x:Name="BatchPanel"/>
             </TabItem>
             <TabItem x:Name="ToolsTab" Header="Расчётные методики">
                 <Grid TextElement.FontWeight="Normal">

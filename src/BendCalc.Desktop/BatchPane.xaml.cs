@@ -20,7 +20,22 @@ public partial class BatchPane : UserControl
     private string? layout;
     private bool synchronizing, queued;
 
+    public event Action? Transferred;
     public BatchPane() => InitializeComponent();
+
+    private void Transfer(object sender, RoutedEventArgs e) => Execute(() =>
+    {
+        if (!GridRows.CommitEdit(DataGridEditingUnit.Cell, true) || !GridRows.CommitEdit(DataGridEditingUnit.Row, true))
+        {
+            Error("Завершите редактирование ячейки."); return;
+        }
+        if (Batch.CheckedVisible == 0)
+        {
+            Error($"Отметьте видимые строки флажками. Скрытых отметок: {Batch.HiddenChecked}."); return;
+        }
+        if (new BatchCutWindow(Workspace.PrepareBatchTransfer()) { Owner = ParentWindow }.ShowDialog() == true)
+            Transferred?.Invoke();
+    });
 
     private void Connect(object sender, RoutedEventArgs e)
     {

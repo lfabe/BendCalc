@@ -24,6 +24,9 @@ public sealed class BatchRow : Observable
     private bool marked;
     internal BatchInput Item { get; private set; }
     internal int Position { get; }
+    internal string SectionDescription { get; private set; } = "";
+    private BatchCutCandidate? candidate;
+    internal BatchCutCandidate CutCandidate => candidate ??= BatchCutCandidate.Read(this, owner.Pattern);
     public Guid Uid => Item.Uid;
     public bool Checked
     {
@@ -74,6 +77,7 @@ public sealed class BatchRow : Observable
         var updated = Item.With(key, text);
         if (updated == Item || !owner.Edit(this, updated)) return;
         Item = updated;
+        candidate = null;
         if (key is "$designation" or "$name" or "$note" or "$number") Changed(string.Empty);
         else Evaluate();
         owner.RowUpdated();
@@ -85,6 +89,8 @@ public sealed class BatchRow : Observable
         var columns = owner.Columns;
         var issues = new List<Notice>();
         Blank = null;
+        candidate = null;
+        SectionDescription = "";
         var evaluation = owner.Expressions.Evaluate(owner.CommonExpressions,
             columns.Where(c => Item.Overrides.ContainsKey(c.Key)).Select(c => c.Expression(Item.Overrides[c.Key])).ToArray());
         Resolved = evaluation.Values.ToDictionary(p => p.Key, p => p.Value.Dimension == UnitDimension.Angle
@@ -118,6 +124,7 @@ public sealed class BatchRow : Observable
             };
             var result = BlankWorkspace.EvaluateBatch(blank, resolved, Drawing);
             Blank = result.Result;
+            SectionDescription = result.Section;
             issues.AddRange(result.Diagnostics);
         }
         else issues.AddRange(Drawing.Diagnostics);

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BendCalc.Calculations;
@@ -65,7 +66,15 @@ public sealed partial class Workspace
         catch (JsonException ex) { throw new FormatException("Структура черновика не соответствует рабочему месту.", ex); }
         var trial = new Workspace(engine, store) { state = data.Draft };
         trial.Refresh();
-        if (!recalculate && !JsonElement.DeepEquals(data.Archive, trial.Audit()))
+        var verified = trial.Audit();
+        // Recalculation can repair derived values, not a missing or reassigned source.
+        // In particular a lost batch pointer must not turn a stale quantity into a
+        // confirmed manual demand. This check also runs for backup/copy recovery.
+        if (!SameOrderOrigins(data.Archive, verified))
+            throw new ArchiveException("BC-013. Происхождение строк раскроя не подтверждено. " +
+                "Проверьте предыдущую копию проекта. Пересчёт не восстанавливает связь с ведомостью.",
+                ArchiveText(data.Archive), false);
+        if (!recalculate && !JsonElement.DeepEquals(data.Archive, verified))
             throw new ArchiveException("BC-013. Сохранённые результаты не совпали с новым расчётом.",
                 ArchiveText(data.Archive), true);
         ClearDxfSession();
@@ -148,7 +157,39 @@ public sealed partial class Workspace
         if (state.Batch is not null)
             archive["batch"] = Batch.Rows.Select(r => new { r.Uid, r.Status, length = r.Drawing.Model?.Length,
                 blank = r.Blank?.BlankLengthMm, mass = r.Blank?.BlankMassKg, diagnostics = r.Details });
+        if (state.Cut is { Demands.Length: > 0 } cut)
+        {
+            // Verify the managed snapshots as well as the computed rows on reopen. A plan
+            // itself is not archived as current; changing the job always requires a new solve.
+            var managed = cut.Demands.Where(d => d.Origin?.Batch != null);
+            // Every populated order needs a stamp, including entirely manual ones.
+            // Keep membership independent from recomputable linked-row quantities:
+            // those are rechecked individually and block solving if no longer current.
+            var origins = cut.Demands.Select((d, index) =>
+                new { index, d.Origin, manual = d.Origin?.Batch == null ? d : null });
+            archive["batchCut"] = new
+            {
+                cut.Version,
+                count = Cutting.Demands.Count(d => d.IsLinked),
+                stale = Cutting.Demands.Count(d => d.IsStale),
+                originsHash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(origins, Format))),
+                dependencyHash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(managed, Format)))
+            };
+        }
         return JsonSerializer.SerializeToElement(archive, Format);
+    }
+
+    private static bool SameOrderOrigins(JsonElement prior, JsonElement actual)
+    {
+        bool a = prior.TryGetProperty("batchCut", out var previous);
+        bool b = actual.TryGetProperty("batchCut", out var current);
+        if (!a || !b) return !a && !b;
+        if (previous.ValueKind != JsonValueKind.Object || current.ValueKind != JsonValueKind.Object) return false;
+        foreach (var key in new[] { "version", "count", "originsHash" })
+            if (!previous.TryGetProperty(key, out var former) ||
+                !current.TryGetProperty(key, out var restored) || !JsonElement.DeepEquals(former, restored)) return false;
+        return previous.TryGetProperty("dependencyHash", out var check) && check.ValueKind == JsonValueKind.String &&
+            check.GetString() is { Length: 64 } value && value.All(Uri.IsHexDigit);
     }
 
     private static string ArchiveText(JsonElement archive)

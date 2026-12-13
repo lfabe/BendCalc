@@ -24,6 +24,30 @@ public partial class CuttingView : UserControl
     private void ExampleClick(object sender, RoutedEventArgs e) { if (Replace()) Job.LoadExample(); }
     private void AddDemand(object sender, RoutedEventArgs e) { Job.AddDemand(); EditLast(Orders); }
     private void AddStock(object sender, RoutedEventArgs e) { Job.AddStock(); EditLast(Inventory); }
+    private void CheckLink(object sender, DataGridBeginningEditEventArgs e)
+    {
+        if (e.Row.Item is CutRow { IsLinked: true }) e.Cancel = true;
+    }
+    private void Detach(object sender, RoutedEventArgs e)
+    {
+        int i = Orders.SelectedIndex;
+        if (i < 0 || !Job.Demands[i].IsLinked) return;
+        if (MessageBox.Show(Window.GetWindow(this),
+            $"Отвязать «{Job.Demands[i].Id}» от ведомости? Данные станут ручными. Заново проверьте и подтвердите длину.",
+            "Ручная потребность", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+            Job.DetachDemand(i);
+    }
+    private void UseKey(object sender, RoutedEventArgs e)
+    {
+        if (!Job.AddMatchingStock(Orders.SelectedIndex))
+        {
+            MessageBox.Show(Window.GetWindow(this), "Выберите актуальную строку с заполненными материалом, состоянием и сортаментом.",
+                "Склад", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        JobTabs.SelectedItem = StockTab;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => EditLast(Inventory));
+    }
     private void DropDemand(object sender, RoutedEventArgs e) => Job.RemoveDemand(Orders.SelectedIndex);
     private void DropStock(object sender, RoutedEventArgs e) => Job.RemoveStock(Inventory.SelectedIndex);
     private static void EditLast(DataGrid table)

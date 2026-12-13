@@ -89,11 +89,12 @@ public sealed partial class Workspace : Observable
             Record(state with { Blank = draft });
             HeaderChanged();
         });
-        Cutting = new CuttingWorkspace(draft =>
+        Cutting = new CuttingWorkspace(Batch, draft =>
         {
             Record(state with { Cut = draft });
             HeaderChanged();
         });
+        Batch.Recalculated += Cutting.CheckSources;
         engine = builder;
         store = projectStore;
         saved = state;
@@ -282,8 +283,10 @@ public sealed partial class Workspace : Observable
         if (!Blank.CanTransfer || Blank.Result is not { BlankLengthMm: double length } result ||
             !Cutting.CanAddDemand || Cutting.IsExample) return false;
         string profile = Blank.SectionDescription;
-        string designation = result.Density?.Designation ?? result.LinearWeight?.Designation ?? "";
-        string condition = result.Density?.State ?? result.LinearWeight?.State ?? "";
+        string designation = result.MassBasis == MassBasis.Unavailable ? "" : BatchCutCandidate.StockMaterial(result);
+        string condition = result.MassBasis == MassBasis.Unavailable ? "" :
+            (result.Density?.State ?? result.LinearWeight?.State ?? "").Trim();
+        if (designation.Length > 256 || condition.Length > 256) return false;
         var used = Cutting.Demands.Select(x => x.Id.Trim()).ToHashSet(StringComparer.Ordinal);
         string code = Part.Id ?? "CHAIN";
         int order = 1;

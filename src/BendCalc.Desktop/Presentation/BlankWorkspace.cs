@@ -29,11 +29,11 @@ public sealed class BlankWorkspace : Observable
         part = shape;
         Evaluate();
     }
-    internal static (BlankResult? Result, IReadOnlyList<Notice> Diagnostics) EvaluateBatch(
+    internal static (BlankResult? Result, IReadOnlyList<Notice> Diagnostics, string Section) EvaluateBatch(
         BlankDraft input, PartDraft shape, Drawing scene)
     {
         var evaluation = new BlankWorkspace(input, shape, scene);
-        return (evaluation.Result, evaluation.Notices);
+        return (evaluation.Result, evaluation.Notices, evaluation.SectionDescription);
     }
 
     public BlankResult? Result { get; private set; }
@@ -85,7 +85,7 @@ public sealed class BlankWorkspace : Observable
     public string SectionDescription => activeSection?.Kind switch
     {
         MassSectionKind.Round => $"Круг Ø{Raw(activeSection.SizeMm!.Value)}",
-        MassSectionKind.RoundTube => $"Труба Ø{Raw(activeSection.SizeMm!.Value)} × {Wall}",
+        MassSectionKind.RoundTube => $"Труба Ø{Raw(activeSection.SizeMm!.Value)} × {Raw(activeSection.WallMm!.Value)}",
         MassSectionKind.Rectangle => $"Прямоугольник {Raw(activeSection.SizeMm!.Value)} × {Raw(activeSection.HeightMm!.Value)}",
         MassSectionKind.Hexagon => $"Шестигранник S{Raw(activeSection.SizeMm!.Value)}",
         _ => "Сечение не определено"

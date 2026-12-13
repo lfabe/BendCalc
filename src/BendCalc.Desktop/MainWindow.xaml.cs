@@ -21,6 +21,7 @@ public partial class MainWindow : Window
         DataContext = workspace;
         Diagram.EditRequested += EditDimension;
         BlankPanel.Transferred += () => Modes.SelectedItem = CutTab;
+        BatchPanel.Transferred += () => Modes.SelectedItem = CutTab;
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Loaded += (_, _) => Adapt();

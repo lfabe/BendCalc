@@ -58,6 +58,6 @@ public partial class BlankView : UserControl
         if (!Ask($"{Blank.Status}: {Blank.RawLength}.\nПеренести в заказ как полную длину? " +
             "Это независимый снимок. При последующих изменениях детали строка не обновится автоматически.")) return;
         if (Workspace.SendBlankToCutting()) Transferred?.Invoke();
-        else MessageBox.Show(Window.GetWindow(this), "Проверьте длину и лимит строк заказа.", "Перенос не выполнен");
+        else MessageBox.Show(Window.GetWindow(this), "Проверьте длину, лимит строк заказа и ключ материала (до 256 знаков вместе с ID).", "Перенос не выполнен");
     }
 }

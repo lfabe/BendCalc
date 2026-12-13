@@ -22,7 +22,12 @@ public sealed class CuttingWorkspace : Observable
     private readonly Action<CutDraft> record;
     private CancellationTokenSource? pending;
     private string status = "Введите потребность и доступный склад.";
-    internal CuttingWorkspace(Action<CutDraft> recordChange) => record = recordChange;
+    private readonly BatchWorkspace batch;
+    internal CuttingWorkspace(BatchWorkspace source, Action<CutDraft> recordChange)
+    {
+        batch = source;
+        record = recordChange;
+    }
     public IReadOnlyList<CutRow> Demands { get; private set; } = [];
     public IReadOnlyList<CutRow> Stock { get; private set; } = [];
     public IReadOnlyList<string> Issues { get; private set; } = [];
@@ -30,12 +35,14 @@ public sealed class CuttingWorkspace : Observable
     public IReadOnlyList<BarView> Bars { get; private set; } = [];
     public string Status => status;
     public bool IsRunning => pending != null;
-    public bool CanRun => !IsRunning;
+    public bool HasStaleSources { get; private set; }
+    public bool CanRun => !IsRunning && !HasStaleSources;
     public bool CanAddStock => Stock.Count < CuttingStockSolver.MaxRows;
     public bool CanAddDemand => Demands.Count < CuttingStockSolver.MaxRows;
     public bool IsExample => draft.IsExample;
     public bool HasData => draft != CutDraft.Empty;
-    public string Origin => draft.IsExample ? "Учебный набор CUT-2, не производственный заказ." :
+    private const string ReviewLinks = "Есть устаревшие исполнения. Повторите перенос из ведомости, удалите строки либо явно отвяжите их и проверьте длину.";
+    public string Origin => HasStaleSources ? ReviewLinks : draft.IsExample ? "Учебный набор CUT-2, не производственный заказ." :
         "Полные длины заготовок указываются явно. Частичные длины в расчёт не входят.";
     public string Method => $"{CuttingResult.MethodId} · {CuttingResult.MethodVersion}";
     public string Rule => CuttingResult.CutRule;
@@ -75,6 +82,48 @@ public sealed class CuttingWorkspace : Observable
         Edit(draft with { Demands = draft.Demands.Add(item) }, true);
         return true;
     }
+    internal void ApplyTransfer(CutDraft snapshot) => Edit(snapshot, true);
+
+    public void DetachDemand(int index)
+    {
+        if (index < 0 || index >= Demands.Count || !Demands[index].IsLinked) return;
+        var detached = draft.Demands[index] with { Origin = null, Confirmed = false };
+        Edit(draft with { Demands = draft.Demands.SetItem(index, detached) }, true);
+    }
+
+    public bool AddMatchingStock(int index)
+    {
+        if (!CanAddStock || index < 0 || index >= Demands.Count || Demands[index].IsStale) return false;
+        var row = draft.Demands[index];
+        if (string.IsNullOrWhiteSpace(row.Material) || string.IsNullOrWhiteSpace(row.Condition) ||
+            string.IsNullOrWhiteSpace(row.Profile)) return false;
+        var stock = new CutInput("", row.Material, row.Condition, row.Profile, "", "", Start: "0", End: "0");
+        Edit(draft with { Stock = draft.Stock.Add(stock) }, true);
+        return true;
+    }
+
+    internal void CheckSources()
+    {
+        bool stale = false, changed = false;
+        if (draft.Demands.Any(d => d.Origin?.Batch != null))
+        {
+            var byId = batch.Rows.ToDictionary(r => r.Uid);
+            for (int i = 0; i < Demands.Count; ++i)
+            {
+                var item = draft.Demands[i];
+                if (item.Origin?.Batch is not { } source) continue;
+                bool expired = !byId.TryGetValue(source.Uid, out var current) ||
+                    current.CutCandidate.WithManualKey(item.Material, item.Condition).Item != item;
+                changed |= Demands[i].CheckSource(expired);
+                stale |= expired;
+            }
+        }
+        if (!changed && HasStaleSources == stale) return;
+        HasStaleSources = stale;
+        Drop(stale ? ReviewLinks : "Источники сверены. Рассчитайте карту заново.");
+        NotifyResult(); Changed(nameof(Origin)); Changed(nameof(HasStaleSources));
+    }
+
     public void AddDemand()
     {
         if (CanAddDemand) Edit(draft with
@@ -122,16 +171,19 @@ public sealed class CuttingWorkspace : Observable
             NotifyResult();
         }
     }
+    private object session = new();
     private void Rebind()
     {
-        Demands = Bind(draft.Demands, false);
-        Stock = Bind(draft.Stock, true);
+        session = new object();
+        Demands = Bind(draft.Demands, false, session);
+        Stock = Bind(draft.Stock, true, session);
+        CheckSources();
     }
-    private CutRow[] Bind(ImmutableArray<CutInput> source, bool stock) =>
+    private CutRow[] Bind(ImmutableArray<CutInput> source, bool stock, object currentSession) =>
         source.Select((original, index) => new CutRow(original, value =>
         {
             var rows = stock ? draft.Stock : draft.Demands;
-            if (index >= rows.Length || !ReferenceEquals(rows[index], original)) return;
+            if (!ReferenceEquals(session, currentSession) || index >= rows.Length || !ReferenceEquals(rows[index], original)) return;
             original = value;
             Edit(stock ? draft with { Stock = rows.SetItem(index, value) }
                        : draft with { Demands = rows.SetItem(index, value) }, property: nameof(HasData));
@@ -162,6 +214,8 @@ public sealed class CuttingWorkspace : Observable
 
     public async Task CalculateAsync(CancellationToken token = default)
     {
+        CheckSources();
+        if (HasStaleSources) { Drop(ReviewLinks); NotifyResult(); return; }
         Drop("Выполняется поиск карты раскроя…");
         var input = draft;
         using var source = CancellationTokenSource.CreateLinkedTokenSource(token);

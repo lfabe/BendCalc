@@ -244,6 +244,36 @@ internal static class Program
         workspace.Undo(); Pump(main);
         Check(table.Items.Count == 3 && table.Columns.All(c => c.Header?.ToString() != "alpha, °"),
             "Undo did not restore table columns");
+        workspace.Batch.MarkVisible(true);
+        workspace.Batch.Bulk("$designation", "СР.04");
+        Pump(main);
+        Check(Children<Button>(main).Any(b => b.Content?.ToString() == "В раскрой…"), "No grouped transfer action");
+        var plan = workspace.PrepareBatchTransfer();
+        var preview = new BatchCutWindow(plan) { ShowInTaskbar = false, ShowActivated = false };
+        preview.Show(); Pump(preview);
+        Check(Children<DataGrid>(preview).Single().Items.Count == 3 &&
+            !((Button)preview.FindName("Transfer")).IsEnabled, "Group review not bound");
+        ((TextBox)preview.FindName("ManualMaterial")).SetCurrentValue(TextBox.TextProperty, "Ст3");
+        ((TextBox)preview.FindName("ManualCondition")).SetCurrentValue(TextBox.TextProperty, "ГК");
+        Pump(preview);
+        ((CheckBox)preview.FindName("CheckPlan")).SetCurrentValue(CheckBox.IsCheckedProperty, true);
+        Pump(preview);
+        Check(plan.CanApply && ((Button)preview.FindName("Transfer")).IsEnabled, "Group approval did not bind");
+        Capture(preview, "batch-to-cut");
+        preview.Close();
+        Check(workspace.Cutting.Demands.Count == 0, "Closing preview changed order");
+        plan.Apply();
+        tabs.SelectedItem = main.FindName("CutTab");
+        Pump(main);
+        var orders = Children<DataGrid>(main).Single(t => t.Name == "Orders");
+        orders.SelectedIndex = 0;
+        orders.CurrentCell = new DataGridCellInfo(orders.Items[0], orders.Columns[0]);
+        Pump(main);
+        Check(orders.Items.Count == 3 && !orders.BeginEdit(), "Managed demand editable");
+        workspace.Batch.Rows[0].Quantity = "3"; Pump(main);
+        Check(workspace.Cutting.HasStaleSources && Children<Button>(main).Any(b =>
+            b.Content?.ToString() == "Рассчитать" && !b.IsEnabled), "Stale order can still run");
+        Capture(main, "cut-obsolete");
         var help = new HelpWindow("BC-005") { ShowInTaskbar = false, ShowActivated = false };
         help.Show();
         Pump(help);

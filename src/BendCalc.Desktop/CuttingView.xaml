@@ -79,16 +79,32 @@
             </WrapPanel>
             <TextBlock Text="{Binding Origin}" Foreground="#80410C" Margin="0,1,0,6" TextWrapping="Wrap"/>
         </StackPanel>
-        <TabControl Grid.Row="1" Margin="0,0,0,5">
+        <TabControl x:Name="JobTabs" Grid.Row="1" Margin="0,0,0,5">
             <TabItem Header="Потребность">
                 <DockPanel TextElement.FontWeight="Normal">
                     <DockPanel DockPanel.Dock="Top" Margin="6,1">
                         <Button DockPanel.Dock="Left" Content="+ Исполнение" Click="AddDemand" IsEnabled="{Binding CanAddDemand}"/>
                         <Button DockPanel.Dock="Left" Content="Удалить" Click="DropDemand"/>
-                        <TextBlock Text="Отметьте «Полная» после проверки длины заготовки. Ввод: двойной щелчок или F2."
+                        <Button DockPanel.Dock="Left" Content="Отвязать…" Click="Detach"
+                            IsEnabled="{Binding ElementName=Orders,Path=SelectedItem.IsLinked,FallbackValue=False,TargetNullValue=False}"/>
+                        <Button DockPanel.Dock="Left" Content="Ключ на склад" Click="UseKey" IsEnabled="{Binding CanAddStock}"
+                            ToolTip="Создать строку склада с тем же материалом, состоянием и сортаментом, без длины, цены и количества"/>
+                        <TextBlock Text="«Полная» — после сверки. Строки из ведомости правьте в ней."
                             Margin="7,0,0,0" Style="{StaticResource Note}" VerticalAlignment="Center"/>
                     </DockPanel>
-                    <DataGrid x:Name="Orders" ItemsSource="{Binding Demands}" AutomationProperties.Name="Заказ заготовок">
+                    <DataGrid x:Name="Orders" ItemsSource="{Binding Demands}" AutomationProperties.Name="Заказ заготовок"
+                        BeginningEdit="CheckLink">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Setter Property="ToolTip" Value="{Binding Source}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsStale}" Value="True">
+                                        <Setter Property="Background" Value="#FFEEE5"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Исполнение" Width="*" MinWidth="115" EditingElementStyle="{StaticResource CellText}"
                                 Binding="{Binding Id,UpdateSourceTrigger=PropertyChanged}"/>
@@ -113,14 +129,14 @@
                             <DataGridTemplateColumn Header="Полная" Width="86">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate><CheckBox HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0"
-                                        AutomationProperties.Name="Явно подтверждена полная длина" IsChecked="{Binding Confirmed}"/></DataTemplate>
+                                        AutomationProperties.Name="Явно подтверждена полная длина" IsChecked="{Binding Confirmed}" IsEnabled="{Binding CanEdit}"/></DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>
             </TabItem>
-            <TabItem Header="Склад и торцовки">
+            <TabItem x:Name="StockTab" Header="Склад и торцовки">
                 <DockPanel TextElement.FontWeight="Normal">
                     <DockPanel DockPanel.Dock="Top" Margin="6,1">
                         <Button Content="+ Позиция" Click="AddStock" IsEnabled="{Binding CanAddStock}"/>
