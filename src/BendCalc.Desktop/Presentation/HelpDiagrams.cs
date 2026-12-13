@@ -23,12 +23,13 @@ public static class HelpDiagrams
         "BC-005" => ShortBridge(),
         "chain" => Bracket(partial: true),
         "section" or "BC-002" => CrossSection(),
-        "coordinates" or "templates" => Symmetry(),
+        "coordinates" => Symmetry(),
+        "templates" => OverrideHeight(),
         "blank" or "allowances" or "blank.additive" => Allowances(),
         "cut" or "CUT_TRIM" or "CUT_RULE" or "CUT_KERF" => Cut(),
         "sheet" or "methods" or "sheet.strip.parallel" or "sheet.single.selection"
-            or "sheet.single.k" or "sheet.single.ba" or "sheet.single.bd" => Sheet(),
-        "profiles" or "sheet.single.inverse" => Sheet(measured: true),
+            or "sheet.single.k" or "sheet.single.ba" or "sheet.single.bd" => Sheet(page.Id),
+        "profiles" or "sheet.single.inverse" => Sheet(page.Id),
         "springback" or "springback.matched-turns" => Springback(),
         "technology" or "sheet.hole.flat.zone" or "sheet.hole.outside.90" => Holes(),
         "winding" or "winding.archimedean" => Spiral(),
@@ -201,7 +202,7 @@ public static class HelpDiagrams
             bool centered = i == values.Length - 1 && i % 2 == 0;
             d.Text(centered ? 506 : i % 2 == 0 ? 448 : 565, 127 + 30 * (i / 2 - (rows - 1) / 2d), values[i]);
         }
-        string length = $"L = {Value(model.Length)} мм";
+        string length = $"L {(model.ArcLength == 0 ? "=" : "≈")} {Value(model.Length)} мм";
         d.Text(506, 226, length, Axis, 19, true);
         string caption = template.Id switch
         {
@@ -263,7 +264,7 @@ public static class HelpDiagrams
         d.Text(515, 185, Value(model.Length) + " мм", Axis, 21, true);
         return d.Finish("Размеры H и B не включают дуги. Точки показывают касания.",
             "Скоба Ø6 мм: две ножки по 50 и перемычка 80 мм. При внутреннем радиусе 3 мм радиус оси 6 мм. " +
-            "Три прямые дают 180 мм, две четверти окружности добавляют 6π мм.");
+            "Три прямые дают 180 мм, две четверти окружности добавляют 6π мм. Всего 198,8496 мм.");
     }
 
     private static HelpDiagram Radii()
@@ -287,7 +288,7 @@ public static class HelpDiagrams
             d.Dot(205, y, color);
             d.Text(474, y, title, color, 17, true);
         }
-        return d.Finish("От поверхности до оси прутка прибавьте половину диаметра.",
+        return d.Finish("К внутреннему радиусу прибавьте половину диаметра прутка.",
             "Три дуги имеют общий центр. От него до внутренней поверхности 3 мм, до оси 6 мм, до наружной поверхности 9 мм.");
     }
 
@@ -370,6 +371,30 @@ public static class HelpDiagrams
             "Отражённая часть заканчивается в (92; 0). Координаты в мм.");
     }
 
+    private static HelpDiagram? OverrideHeight()
+    {
+        var d = new Plate();
+        // At fixed R = 6 the virtual vertex is 6 mm below the tangent. Show both versions at one scale.
+        var example = TemplateCatalog.All.Single(t => t.Id == "GEO-T03");
+        foreach (var (x, depth, color) in new[] { (160, 56, Guide), (480, 60, Axis) })
+        {
+            var dimensions = new Dictionary<string, double>(example.Defaults) { ["H"] = depth - 6 };
+            if (Example(example with { Defaults = dimensions }) is not { } model) return null;
+            var view = new View(model, x - 122.5, 49, 245, model.MaterialBounds.Height * 2.5);
+            view.Contour(d);
+            view.Centerline(d);
+            d.Text(x, 24, $"Y = −{Value(depth)} мм", color, 18, true);
+            d.Text(x, 102, $"Прямая {Value(depth - 6)}", color, 17, true);
+            d.Line(x - 65, 102, x - 115, 102, color);
+            d.Text(x, 149, "B = 80", Guide, 16);
+            d.Text(x, 235, $"L ≈ {Value(model.Length)} мм", color, 18, true);
+        }
+        d.Line(320, 21, 320, 239, Pale, 2);
+        return d.Finish("Изменение Y с −56 до −60 мм удлиняет каждую ножку на 4 мм.",
+            "При радиусе оси 6 мм длина прямой ножки увеличивается с 50 до 54 мм, перемычка остаётся 80 мм. " +
+            "Общая длина увеличивается с 198,8496 до 206,8496 мм.");
+    }
+
     private static HelpDiagram Allowances()
     {
         var d = new Plate();
@@ -417,8 +442,9 @@ public static class HelpDiagrams
             "Пример CUT-2: 132 = 1 + 60 + 2 + 35 + 2 + 31 + 1 мм. Хвост длиннее порога 20 мм и пригоден для возврата.");
     }
 
-    private static HelpDiagram Sheet(bool measured = false)
+    private static HelpDiagram Sheet(string id)
     {
+        bool measured = id is "profiles" or "sheet.single.inverse";
         var d = new Plate();
         // At 3 DIP/mm: outside radius 4, inside 2, tangents offset by 4 mm at each leg.
         d.Path("M80,63 L80,171 A12,12 0 0 0 92,183 L260,183 L260,177 L92,177 A6,6 0 0 1 86,171 L86,63 Z",
@@ -432,7 +458,13 @@ public static class HelpDiagrams
         d.Horizontal(80, 260, 231, "B = 60");
         d.Text(170, 30, "Наружные полки", Ink, 18, true);
         d.Text(179, 88, "t = Rвн = 2 мм", Guide);
-        d.Text(180, 124, measured ? "K ≈ 0,27324" : "K = 0,4", Axis, 18, true);
+        string method = id switch
+        {
+            "sheet.single.bd" => "BD ≈ 3,6018",
+            "sheet.single.ba" => "Гиб 90°",
+            _ => measured ? "K ≈ 0,27324" : "K = 0,4"
+        };
+        d.Text(180, 124, method, Axis, 18, true);
         d.Path(measured ? "M302,132 L272,132 M282,122 L272,132 L282,142" :
             "M272,132 L302,132 M292,122 L302,132 L292,142", Axis, 2.5);
         double ba = measured ? 4 : 1.4 * Math.PI;
@@ -444,14 +476,15 @@ public static class HelpDiagrams
         d.Text(379, 133, "36", Axis, 18, true);
         d.Text(end - 84, 133, "56", Axis, 18, true);
         d.Text(473, 30, measured ? "Замер до гиба" : "Полоса 30 мм", Ink, 18, true);
-        d.Text(473, 61, $"BA = {Value(ba)} мм", Bend, 17, true);
+        d.Text(473, 61, $"BA {(measured ? "=" : "≈")} {Value(ba)} мм", Bend, 17, true);
         d.Line(325, 184, 325, 238);
         d.Line(end, 184, end, 238);
-        d.Horizontal(325, end, 231, $"L = {Value(length)} мм", Axis);
+        d.Horizontal(325, end, 231, $"L {(measured ? "=" : "≈")} {Value(length)} мм", Axis);
         return measured
             ? d.Finish("От измеренной длины без припусков вычтите обе прямые.",
                 "Образец 96 мм: 36 и 56 мм заняли прямые. Остаток 4 мм даёт BA, а при повороте 90° получаем K ≈ 0,27324.")
-            : d.Finish("Зона гиба BA лежит между прямыми. Штриховая линия BEND идёт посередине.",
+            : d.Finish(id == "sheet.single.bd" ? "Из суммы наружных полок вычитают BD. Повторно BA не прибавляют." :
+                "Зона BA лежит между прямыми. Линия BEND идёт посередине.",
                 "Гиб 90°, наружные размеры 40 и 60 мм. На развёртке: прямая 36, зона гиба 4,3982 и прямая 56 мм. " +
                 "Длина 96,3982 мм. При расчёте через вычет BD не прибавляйте BA повторно.");
     }
