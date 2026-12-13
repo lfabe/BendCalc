@@ -10,6 +10,8 @@ public readonly struct CsvValue
     private CsvValue(string? text, decimal? number) { _text = text; _number = number; }
     public static CsvValue Text(string value) => new(value ?? throw new ArgumentNullException(nameof(value)), null);
     public static CsvValue Number(decimal value) => new(null, value);
+    internal bool IsNumber => _number.HasValue;
+    internal string Raw => _number?.ToString("G29", CultureInfo.InvariantCulture) ?? _text ?? "";
     internal string Render() => _number?.ToString("G29", CultureInfo.InvariantCulture) ?? CsvExport.SafeText(_text ?? "");
 }
 
@@ -62,9 +64,13 @@ public static class CsvExport
     {
         if (value.Any(c => char.IsControl(c) && c is not ('\t' or '\n' or '\r')))
             throw new ArgumentException("В тексте есть недопустимый управляющий символ.");
-        var span = value.AsSpan().TrimStart();
+        var start = 0;
+        while (start < value.Length && (char.IsWhiteSpace(value[start]) ||
+            char.GetUnicodeCategory(value[start]) == UnicodeCategory.Format)) start++;
+        var span = value.AsSpan(start);
         if ((value.Length > 0 && value[0] is '\t' or '\r' or '\n') ||
-            (span.Length > 0 && span[0] is '=' or '+' or '-' or '@'))
+            span.StartsWith("sep=", StringComparison.OrdinalIgnoreCase) ||
+            (span.Length > 0 && span[0] is '=' or '+' or '-' or '@' or '＝' or '＋' or '－' or '＠' or '−'))
             return "'" + value;
         return value;
     }
@@ -76,7 +82,7 @@ public static class CsvExport
         {
             if (!first) output.Append(',');
             first = false;
-            if (cell.IndexOfAny([',', '"', '\t', '\r', '\n']) >= 0)
+            if (cell.IndexOfAny([',', ';', '"', '\t', '\r', '\n']) >= 0)
                 output.Append('"').Append(cell.Replace("\"", "\"\"", StringComparison.Ordinal)).Append('"');
             else
                 output.Append(cell);

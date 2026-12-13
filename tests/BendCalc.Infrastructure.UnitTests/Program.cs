@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BendCalc.Infrastructure.Projects;
 using BendCalc.Infrastructure.Export;
+using BendCalc.Infrastructure.Profiles;
 
 var folder = Directory.CreateTempSubdirectory("bendcalc-storage-tests-");
 try
@@ -90,10 +91,115 @@ try
     ]]);
     Equal("Обозначение,Длина,Примечание\r\n'=1+1,12.5,\"гайка,\"\"А\"\"\nстрока\"\r\n'  @опасно,-2,\"'\tформула\"\r\n", csv);
     Throws<ArgumentException>(() => CsvExport.Render(["a", "b"], [[CsvValue.Text("one")]]));
+    var localeCsv = CsvExport.Render(["sep=;", "Тип", "Текст"], [[
+        CsvValue.Text("\uFEFF\u200B＝1"), CsvValue.Text("А;Б"), CsvValue.Text("＠1")
+    ]]);
+    Equal("\"'sep=;\",Тип,Текст\r\n'\uFEFF\u200B＝1,\"А;Б\",'＠1\r\n", localeCsv);
     var pathCsv = Path.Combine(folder.FullName, "выгрузка.csv");
     CsvExport.WriteNew(pathCsv, ["Поле"], [[CsvValue.Text("значение")]]);
     Throws<IOException>(() => CsvExport.WriteNew(pathCsv, ["Поле"], [[CsvValue.Text("не перезаписывать")]]));
     Equal("Поле\r\nзначение\r\n", File.ReadAllText(pathCsv));
+    var pathXlsx = Path.Combine(folder.FullName, "исполнения.xlsx");
+    XlsxExchange.WriteNew(pathXlsx, "Скобы", ["A", "B", "Примечание"], [[
+        CsvValue.Text("=1+1"), CsvValue.Number(-12.5m), CsvValue.Text("ось\nР")
+    ]]);
+    Equal("Скобы", XlsxExchange.ReadSheetNames(pathXlsx).Single());
+    var back = XlsxExchange.Read(pathXlsx, "Скобы");
+    Equal(2, back.Rows.Count);
+    Equal(2, back.Rows[1].RowNumber);
+    Equal(XlsxCellKind.Text, back.Rows[1].Cells[0].Kind);
+    Equal("=1+1", back.Rows[1].Cells[0].Value);
+    Equal(XlsxCellKind.Number, back.Rows[1].Cells[1].Kind);
+    Equal("-12.5", back.Rows[1].Cells[1].Value);
+    Equal("ось\nР", back.Rows[1].Cells[2].Value);
+    Throws<ArgumentException>(() => XlsxExchange.Read(pathXlsx, "не существует"));
+    Throws<IOException>(() => XlsxExchange.WriteNew(pathXlsx, "Лист", ["A"], []));
+    using (var zip = System.IO.Compression.ZipFile.Open(pathXlsx, System.IO.Compression.ZipArchiveMode.Update))
+    {
+        zip.GetEntry("xl/worksheets/sheet1.xml")!.Delete();
+        using var writer = new StreamWriter(zip.CreateEntry("xl/worksheets/sheet1.xml").Open());
+        writer.Write("""
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+            <row r="3"><c r="B3"><f>1+1</f><v>2</v></c><c r="D3" t="b"><v>1</v></c><c r="G3"><v>4</v></c></row>
+            </sheetData></worksheet>
+            """);
+    }
+    back = XlsxExchange.Read(pathXlsx, "Скобы");
+    Equal(3, back.Rows.Single().RowNumber);
+    Equal(2, back.Rows.Single().Cells[0].Column);
+    Equal(XlsxCellKind.FormulaOmitted, back.Rows.Single().Cells[0].Kind);
+    Equal<string?>(null, back.Rows.Single().Cells[0].Value);
+    Equal(XlsxCellKind.Boolean, back.Rows.Single().Cells[1].Kind);
+    Equal(7, back.Rows.Single().Cells[2].Column);
+    using (var zip = System.IO.Compression.ZipFile.Open(pathXlsx, System.IO.Compression.ZipArchiveMode.Update))
+    {
+        zip.GetEntry("xl/worksheets/sheet1.xml")!.Delete();
+        using var writer = new StreamWriter(zip.CreateEntry("xl/worksheets/sheet1.xml").Open());
+        writer.Write("""
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+            <row r="1"><c r="A1"><f t="array" ref="A1:A2">1+1</f><v>2</v></c></row>
+            <row r="2"><c r="A2"><v>2</v></c></row>
+            </sheetData></worksheet>
+            """);
+    }
+    Throws<FormatException>(() => XlsxExchange.Read(pathXlsx, "Скобы"));
+    var xlsxNested = Path.Combine(folder.FullName, "nested.xlsx");
+    XlsxExchange.WriteNew(xlsxNested, "A", ["A"], []);
+    ReplacePart(xlsxNested, "xl/worksheets/sheet1.xml", """
+       <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+       <row r="1"><c r="A1"><v>12<t>34</t></v></c></row></sheetData></worksheet>
+       """);
+    Throws<FormatException>(() => XlsxExchange.Read(xlsxNested, "A"));
+    var xlsxAlias = Path.Combine(folder.FullName, "alias.xlsx");
+    XlsxExchange.WriteNew(xlsxAlias, "A", ["A"], []);
+    ReplacePart(xlsxAlias, "xl/workbook.xml", """
+        <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+        <sheets><sheet name="A" sheetId="1" r:id="rId1"/><sheet name="B" sheetId="2" r:id="rId1"/></sheets></workbook>
+        """);
+    Throws<FormatException>(() => XlsxExchange.Read(xlsxAlias, "B"));
+    var xlsxRoot = Path.Combine(folder.FullName, "root.xlsx");
+    XlsxExchange.WriteNew(xlsxRoot, "A", ["A"], []);
+    ReplacePart(xlsxRoot, "_rels/.rels", """
+        <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+        <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="other.xml"/></Relationships>
+        """);
+    Throws<FormatException>(() => XlsxExchange.Read(xlsxRoot, "A"));
+    var html = HtmlReport.Render(new CalculationReport(
+        new ReportIdentity("П<&", "Скоба", "01", "исполнитель", "проверяющий"),
+        "Частичный", new DateTimeOffset(2026, 12, 13, 0, 0, 0, TimeSpan.Zero), "dev",
+        new ReportSketch(0, -5, 10, 10, [
+            ReportSegment.Line(0,0,10,0),
+            ReportSegment.Arc(10,0,5,5,5,0,5,Math.PI/2)
+        ]),
+        [new("Диаметр","6 мм")], new("Геометрия", "1", "источник", "только ось"),
+        [new("L","прямые + дуги")], [new("Осeвая длина","198,84956 мм")],
+        [new("BC-009", "<script>alert(1)</script>")]));
+    if (html.Contains("<script>", StringComparison.Ordinal) || !html.Contains("&lt;script&gt;", StringComparison.Ordinal) ||
+        !html.Contains("A 5 5 0 0 1 5 5", StringComparison.Ordinal) || !html.Contains("2026-12-13", StringComparison.Ordinal))
+        throw new Exception("Required report markup or HTML encoding missing.");
+    var reportPath = Path.Combine(folder.FullName, "отчёт.html");
+    HtmlReport.WriteNew(reportPath, html);
+    Throws<IOException>(() => HtmlReport.WriteNew(reportPath, html));
+    var archive = new ProfileArchive(Path.Combine(folder.FullName, "profiles"));
+    var profileId = Guid.NewGuid();
+    var scope = new ProfileScope("M", "S", "P", "Станок 1", "Матрица 1", "воздушная", "поперёк");
+    var draftProfile = new ProfileDraft("Профиль скобы", "sheet-k", "1", scope, "Исходные замеры",
+        DateOnly.FromDateTime(new DateTime(2026, 12, 13)), ProfileEvidence.User, "",
+        new Dictionary<string, decimal> { ["K"] = 0.4m }, [new("trial1", 90m, 2m, 96m)]);
+    var one = archive.Create(profileId, draftProfile);
+    Equal(1, one.Version);
+    Equal(0.4m, archive.Open(profileId, 1).Draft.Parameters["K"]);
+    var two = archive.Append(profileId, 1, draftProfile with { Parameters = new Dictionary<string, decimal> { ["K"] = 0.41m } });
+    Equal(2, two.Version);
+    Equal(0.4m, archive.Open(profileId, 1).Draft.Parameters["K"]);
+    Equal(0.41m, archive.Open(profileId, 2).Draft.Parameters["K"]);
+    Equal(2, archive.Versions(profileId).Count);
+    Equal(true, archive.CanApply(one, scope, "sheet-k", "1"));
+    Equal(false, archive.CanApply(one, scope with { Tool = "Другая" }, "sheet-k", "1"));
+    Equal(false, archive.CanApply(one, scope, "sheet-k", "2"));
+    Throws<ProjectConflictException>(() => archive.Append(profileId, 1, draftProfile));
+    Throws<ArgumentException>(() => archive.Append(profileId, 2, draftProfile with { Evidence = ProfileEvidence.EnterpriseApproved }));
+    Throws<ArgumentException>(() => archive.Append(profileId, 2, draftProfile with { Trials = [new("same", 90m,2m,96m),new("same",90m,2m,95m)] }));
     Console.WriteLine("PASS: versioning, Russian drafts, CAS conflicts, backup, invalid JSON, size limit and migration.");
 }
 finally { folder.Delete(recursive: true); }
@@ -104,4 +210,12 @@ static void Throws<T>(Action action) where T : Exception
     try { action(); }
     catch (T) { return; }
     throw new Exception($"Expected {typeof(T).Name}");
+}
+
+static void ReplacePart(string path, string part, string contents)
+{
+    using var zip = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Update);
+    zip.GetEntry(part)!.Delete();
+    using var writer = new StreamWriter(zip.CreateEntry(part).Open());
+    writer.Write(contents);
 }
