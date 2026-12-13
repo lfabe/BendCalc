@@ -23,6 +23,8 @@ Push-Location -LiteralPath $repo
 try {
     Invoke-DotNet --version
     foreach ($test in @(
+        'tests/BendCalc.Application.UnitTests/BendCalc.Application.UnitTests.csproj',
+        'tests/BendCalc.Desktop.SmokeTests/ViewModelTests/BendCalc.ViewModelTests.csproj',
         'tests/BendCalc.Calculations.UnitTests/BendCalc.Calculations.UnitTests.csproj',
         'tests/BendCalc.Geometry.UnitTests/BendCalc.Geometry.UnitTests.csproj',
         'tests/BendCalc.Infrastructure.UnitTests/BendCalc.Infrastructure.UnitTests.csproj',
