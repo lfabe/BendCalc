@@ -85,8 +85,11 @@ internal sealed class SketchRenderer
             (bounds.MaxX - _sketch.MaxX) * _scale > .01 || (bounds.MaxY - _sketch.MaxY) * _scale > .01)
             throw new ArgumentException("Границы отчётного эскиза обрезают геометрию.");
         if (!_axesOnly) CenterScene(bounds);
-        DrawOrientation();
-        if (_axesOnly) DrawDimensions(bounds);
+        if (string.IsNullOrWhiteSpace(_sketch.ProjectionNote))
+        {
+            DrawOrientation();
+            if (_axesOnly) DrawDimensions(bounds);
+        }
         foreach (var s in _sketch.Segments)
         {
             var pen = s.Role switch

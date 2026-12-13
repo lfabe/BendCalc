@@ -52,7 +52,8 @@
                     <StackPanel>
                         <TextBlock Text="Проверка перед экспортом" Style="{StaticResource Heading}"/>
                         <ui:Sketch x:Name="PartSketch" Height="155" ShowDimensions="False" AutomationProperties.Name="Деталь в расчётном листе"/>
-                        <TextBlock Text="Длины и припуски" Style="{StaticResource Heading}"/>
+                        <ui:OrbitView x:Name="Curve" Height="250"/>
+                        <TextBlock Text="Результаты" Style="{StaticResource Heading}"/>
                         <ItemsControl ItemsSource="{Binding Results}" ItemTemplate="{StaticResource Record}"/>
                         <TextBlock Text="Диагностика и ограничения" Style="{StaticResource Heading}" Margin="0,18,0,0"/>
                         <ItemsControl ItemsSource="{Binding Diagnostics}" ItemTemplate="{StaticResource Record}"/>
@@ -61,6 +62,8 @@
                         <TextBlock Text="Исходные данные" Style="{StaticResource Heading}" Margin="0,18,0,0"/>
                         <ItemsControl ItemsSource="{Binding Inputs}" ItemTemplate="{StaticResource Record}"/>
                         <TextBlock Text="{Binding Method.Name}" Style="{StaticResource Heading}" Margin="0,18,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" ><Run Text="Версия: "/><Run Text="{Binding Method.Version, Mode=OneWay}"/></TextBlock>
+                        <TextBlock TextWrapping="Wrap" Text="{Binding Method.Applicability}" Margin="0,5"/>
                         <TextBlock Style="{StaticResource Note}" Text="{Binding Method.Source}"/>
                         <ItemsControl ItemsSource="{Binding Breakdown}" ItemTemplate="{StaticResource Record}"/>
                     </StackPanel>

@@ -166,6 +166,8 @@
                             <StackPanel Margin="14,9,14,14">
                                 <ComboBox x:Name="CompactCatalog" ItemsSource="{Binding Catalog}" DisplayMemberPath="Name" Visibility="Collapsed"
                                     SelectedItem="{Binding SelectedForm, Mode=TwoWay}" AutomationProperties.Name="Каталог форм"/>
+                                <Button Content="Координаты и шаблоны…" Click="CoordinatesClick" Margin="0,3,0,6"
+                                    ToolTip="Отдельный координатный конструктор, ограничения, версии шаблонов"/>
                                 <StackPanel Visibility="{Binding IsTemplate, Converter={StaticResource Visibility}}">
                                     <TextBlock Text="Размерная база" Style="{StaticResource Heading}"/>
                                     <ComboBox ItemsSource="{Binding Layouts}" SelectedItem="{Binding SelectedLayout,Mode=TwoWay}"
@@ -250,7 +252,7 @@
                         <DockPanel Margin="14,10">
                             <StackPanel DockPanel.Dock="Top">
                                 <TextBlock Text="Отдельный расчёт" Style="{StaticResource Heading}"/>
-                                <ComboBox ItemsSource="{Binding Methods}" SelectedItem="{Binding ActiveMethod,Mode=TwoWay}"
+                                <ComboBox ItemsSource="{Binding Methods}" SelectedItem="{Binding ActiveMethod,Mode=TwoWay}" SelectionChanged="ChangeMethod"
                                     AutomationProperties.Name="Методика" MaxDropDownHeight="420">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate><TextBlock Text="{Binding Name}" MaxWidth="340" TextWrapping="Wrap"/></DataTemplate>
@@ -260,6 +262,9 @@
                                     <Button Content="Свои данные" Click="OwnMethod"/>
                                     <Button Content="Пример" Click="ExampleClick"/>
                                     <Button Content="О методе" Click="MethodHelp"/>
+                                    <Button Content="Листовая развёртка…" Click="StripClick" ToolTip="Несколько гибов, линии гиба и DXF полосы"/>
+                                    <Button Content="Профили…" Click="ProfilesClick" ToolTip="Калибровка и архив версий"/>
+                                    <Button Content="Лист…" Click="MethodReport" ToolTip="Расчётный лист методики · Ctrl+P"/>
                                 </WrapPanel>
                                 <TextBlock Text="Методика использует свои поля, а не текущий эскиз." Style="{StaticResource Note}" Margin="0,2,0,8"/>
                             </StackPanel>
@@ -276,7 +281,7 @@
                             </ScrollViewer>
                         </DockPanel>
                     </Border>
-                    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="MethodReading" Grid.Column="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="20,15">
                             <TextBlock Text="{Binding ActiveMethod.Name}" Style="{StaticResource Heading}" FontSize="20"/>
                             <TextBlock Style="{StaticResource Note}"><Run Text="{Binding ActiveMethod.Id,Mode=OneWay}"/> · <Run Text="{Binding ActiveMethod.Version,Mode=OneWay}"/></TextBlock>
@@ -284,11 +289,17 @@
                                 <StackPanel>
                                     <TextBlock Text="{Binding Evaluation.Origin}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#794213"/>
                                     <TextBlock Text="{Binding Evaluation.Status}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,5"/>
+                                    <StackPanel Visibility="{Binding Evaluation.HasScene, Converter={StaticResource Visibility}}">
+                                        <ui:OrbitView Scene="{Binding Evaluation.Scene}" Height="276"/>
+                                        <TextBlock Text="{Binding Evaluation.PointText}" Style="{StaticResource Note}" Margin="0,7"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Evaluation.Substitution}" TextWrapping="Wrap" FontWeight="SemiBold"
+                                        Visibility="{Binding Evaluation.HasSubstitution, Converter={StaticResource Visibility}}"/>
                                     <ItemsControl ItemsSource="{Binding Evaluation.Values}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <DockPanel Margin="0,5" ToolTip="{Binding Exact}">
-                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="210" Foreground="{StaticResource Accent}"/>
                                                     <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Margin="0,0,8,0"/>
                                                 </DockPanel>
                                             </DataTemplate>
@@ -305,11 +316,14 @@
                             <TextBlock Text="{Binding ActiveMethod.Formula}" TextWrapping="Wrap" FontSize="16" FontFamily="Cambria Math"/>
                             <TextBlock Text="{Binding ActiveMethod.Outputs}" TextWrapping="Wrap" Margin="0,6"/>
                             <TextBlock Text="Источник и контрольный пример" Style="{StaticResource Heading}" Margin="0,14,0,6"/>
-                            <TextBlock Text="{Binding ActiveMethod.Source}" TextWrapping="Wrap" Style="{StaticResource Note}"/>
+                            <TextBlock Text="{Binding MethodSource}" TextWrapping="Wrap" Style="{StaticResource Note}"/>
                             <TextBlock Text="{Binding ActiveMethod.ReferenceCase}" TextWrapping="Wrap" Margin="0,8"/>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
+            </TabItem>
+            <TabItem x:Name="SpatialTab" Header="Труба 3D">
+                <ui:TubeView DataContext="{Binding Spatial}"/>
             </TabItem>
             <TabItem x:Name="CutTab" Header="Раскрой">
                 <ui:CuttingView DataContext="{Binding Cutting}"/>

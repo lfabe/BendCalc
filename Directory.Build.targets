@@ -1,0 +1,22 @@
+<Project>
+  <PropertyGroup Condition="'$(BendCalcPackagingLock)' == 'true'">
+    <!-- A RID-specific restore must not rewrite the portable checked-in lock files. -->
+    <NuGetLockFilePath>$(MSBuildProjectDirectory)/obj/bendcalc-packages.win-x64.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+  <!-- Publish is self-contained only for the explicitly verified Windows x64 target.
+       global.json pins the corresponding SDK serving these framework runtime packs. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'BendCalc.Desktop' and '$(RuntimeIdentifier)' == 'win-x64'">
+    <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
+  </PropertyGroup>
+  <Target Name="BendCalcIncludeRuntimeNotices" AfterTargets="Publish"
+          Condition="'$(MSBuildProjectName)' == 'BendCalc.Desktop' and '$(RuntimeIdentifier)' == 'win-x64' and '$(SelfContained)' == 'true'">
+    <PropertyGroup>
+      <BendCalcRuntimeRoot>$(NuGetPackageRoot)/microsoft.netcore.app.runtime.win-x64/$(RuntimeFrameworkVersion)</BendCalcRuntimeRoot>
+      <BendCalcDesktopRuntimeRoot>$(NuGetPackageRoot)/microsoft.windowsdesktop.app.runtime.win-x64/$(RuntimeFrameworkVersion)</BendCalcDesktopRuntimeRoot>
+    </PropertyGroup>
+    <MakeDir Directories="$(PublishDir)licenses" />
+    <Copy SourceFiles="$(BendCalcRuntimeRoot)/LICENSE.TXT;$(BendCalcRuntimeRoot)/THIRD-PARTY-NOTICES.TXT;$(BendCalcDesktopRuntimeRoot)/LICENSE"
+          DestinationFiles="$(PublishDir)licenses/DotNet-LICENSE.txt;$(PublishDir)licenses/DotNet-THIRD-PARTY-NOTICES.txt;$(PublishDir)licenses/WPF-LICENSE.txt"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>

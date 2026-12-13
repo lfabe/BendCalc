@@ -10,7 +10,7 @@ namespace BendCalc.Desktop.Presentation;
 
 internal sealed record WorkspaceData(PartDraft Part, string SelectedTool,
     ImmutableDictionary<string, MethodDraft> Tools, CutDraft? Cut = null, BlankDraft? Blank = null, BatchDraft? Batch = null,
-    ReportIdentity? Identity = null)
+    ReportIdentity? Identity = null, TubeDraft? Tube = null)
 {
     internal static WorkspaceData Initial() => new(
         PartDraft.New(TemplateCatalog.All.Single(f => f.Id == "GEO-T03")),
@@ -25,6 +25,7 @@ public sealed partial class Workspace : Observable
     private WorkspaceData state = WorkspaceData.Initial();
     private WorkspaceData? saved;
     private PartDraft Part => state.Part;
+    public TubeWorkspace Spatial { get; }
     public BatchWorkspace Batch { get; }
     public BlankWorkspace Blank { get; }
     public CuttingWorkspace Cutting { get; }
@@ -73,6 +74,11 @@ public sealed partial class Workspace : Observable
     public Workspace() : this(new GeometryBuilder(), new ProjectStore()) { }
     public Workspace(IGeometryBuilder builder, ProjectStore projectStore)
     {
+        Spatial = new TubeWorkspace(draft =>
+        {
+            Record(state with { Tube = draft });
+            HeaderChanged();
+        });
         Batch = new BatchWorkspace(builder, draft =>
         {
             Record(state with { Batch = draft });
@@ -251,7 +257,7 @@ public sealed partial class Workspace : Observable
         if (rebuild) Refresh();
         else
         {
-            if (methodOnly) { EvaluateTool(); Changed(nameof(Evaluation)); }
+            if (methodOnly) { EvaluateTool(); Changed(nameof(Evaluation)); Changed(nameof(MethodSource)); }
             else
             {
                 EvaluatePart();
@@ -293,6 +299,7 @@ public sealed partial class Workspace : Observable
     }
     private void Refresh()
     {
+        Spatial.Attach(state.Tube);
         Cutting.Attach(state.Cut);
         Batch.Attach(state.Batch);
         BuildEditors();

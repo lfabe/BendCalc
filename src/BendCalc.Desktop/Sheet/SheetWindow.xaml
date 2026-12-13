@@ -1,0 +1,101 @@
+<Window x:Class="BendCalc.Desktop.Sheet.SheetWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:app="clr-namespace:BendCalc.Desktop"
+    xmlns:sheet="clr-namespace:BendCalc.Desktop.Sheet"
+    Title="Листовая развёртка · BendCalc" Width="1160" Height="780" MinWidth="650" MinHeight="425"
+    WindowStartupLocation="CenterOwner" Style="{StaticResource AppWindow}">
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="Листовая развёртка" Style="{StaticResource Heading}" FontSize="21"/>
+            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap"
+                Text="Прямые между касаниями и отдельная зона каждого гиба. Сформированный контур не задаёт развёртку без K, BA, BD или применимого профиля."/>
+            <WrapPanel Margin="0,6,0,6">
+                <Button Content="Открыть…" Click="OpenClick" Margin="0,0,7,0"/>
+                <Button Content="Сохранить" Click="SaveClick" Margin="0,0,7,0"/>
+                <Button Content="Сохранить копию…" Click="CopyClick" Margin="0,0,7,0"/>
+                <ComboBox x:Name="Preset" Width="117" Margin="6,0,7,0" AutomationProperties.Name="Шаблон листового профиля"/>
+                <Button Content="Загрузить пример" Click="ExampleClick" Margin="0,0,7,0"/>
+                <Button Content="Свой расчёт" Click="OwnClick"/>
+            </WrapPanel>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,6,0,8" AutomationProperties.LiveSetting="Polite"/>
+            <WrapPanel>
+                <Button Content="Посчитать развёртку" Click="CalculateClick" Margin="0,0,8,0" IsDefault="True"/>
+                <Button x:Name="DxfButton" Content="DXF развёртки…" Click="DxfClick" Margin="0,0,8,0" IsEnabled="False"/>
+                <Button x:Name="PdfButton" Content="PDF…" Click="PdfClick" Margin="0,0,8,0" IsEnabled="False"/>
+                <Button x:Name="HtmlButton" Content="HTML…" Click="HtmlClick" Margin="0,0,8,0" IsEnabled="False"/>
+                <Button Content="Закрыть" IsCancel="True"/>
+            </WrapPanel>
+        </StackPanel>
+        <TabControl x:Name="Pages">
+            <TabItem Header="Условия расчёта">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="Fields" Margin="12" TextBoxBase.TextChanged="InputChanged">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,2">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="42*"/><ColumnDefinition Width="58*"/></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                    <TextBox Grid.Column="1" Text="{Binding Value,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Label}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Полки и гибы">
+                <Grid Margin="11">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="1.3*"/></Grid.RowDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Полки: от обрезанной кромки или соседней наружной вершины до следующей базы вдоль полки. Порядок по сечению." TextWrapping="Wrap" Style="{StaticResource Note}"/>
+                    </StackPanel>
+                    <DataGrid Grid.Row="1" x:Name="Legs" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                              SelectionMode="Single" PreparingCellForEdit="GridEditing" AutomationProperties.Name="Полки профиля">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Полка" Binding="{Binding Id,UpdateSourceTrigger=PropertyChanged}" Width="110"/>
+                            <DataGridTextColumn Header="Длина, мм" Binding="{Binding Length,UpdateSourceTrigger=PropertyChanged}" Width="110"/>
+                            <DataGridComboBoxColumn x:Name="BasisColumn" Header="База" SelectedItemBinding="{Binding Basis,UpdateSourceTrigger=PropertyChanged}" Width="180"/>
+                            <DataGridCheckBoxColumn Header="Явно разрешено касание без прямой" Binding="{Binding AllowZero,UpdateSourceTrigger=PropertyChanged}" Width="230"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Grid.Row="2" Margin="0,7,0,4">
+                        <TextBlock Text="Гибы: знак угла задаёт направление, это не угол между полками. Оборудование и процесс можно уточнить в строке. Иное измерение при тех же условиях требует собственного кода записи." TextWrapping="Wrap" Style="{StaticResource Note}"/>
+                        <WrapPanel>
+                            <Button Content="Добавить гиб и полку" Click="AddClick" Margin="0,0,6,0"/>
+                            <Button Content="Убрать последний гиб и полку" Click="RemoveClick" Margin="0,0,6,0"/>
+                            <Button Content="Таблица для выбранного гиба…" Click="TableClick" Margin="0,0,6,0"/>
+                            <Button Content="Снять таблицу" Click="ClearTableClick"/>
+                        </WrapPanel>
+                    </StackPanel>
+                    <DataGrid Grid.Row="3" x:Name="Folds" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                              SelectionMode="Single" PreparingCellForEdit="GridEditing" AutomationProperties.Name="Гибы профиля">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Гиб" Binding="{Binding Id,UpdateSourceTrigger=PropertyChanged}" Width="65"/>
+                            <DataGridTextColumn Header="Rвн, мм" Binding="{Binding Radius,UpdateSourceTrigger=PropertyChanged}" Width="72"/>
+                            <DataGridTextColumn Header="Поворот, °" Binding="{Binding Turn,UpdateSourceTrigger=PropertyChanged}" Width="85"/>
+                            <DataGridComboBoxColumn x:Name="QuantityColumn" Header="Метод" SelectedItemBinding="{Binding Quantity,UpdateSourceTrigger=PropertyChanged}" Width="73"/>
+                            <DataGridTextColumn Header="Значение" Binding="{Binding Value,UpdateSourceTrigger=PropertyChanged}" Width="85"/>
+                            <DataGridTextColumn Header="Снимок таблицы" Binding="{Binding TableVersion}" IsReadOnly="True" Width="140"/>
+                            <DataGridTextColumn Header="Станок" Binding="{Binding Machine,UpdateSourceTrigger=PropertyChanged}" Width="120"/>
+                            <DataGridTextColumn Header="Инструмент" Binding="{Binding Tool,UpdateSourceTrigger=PropertyChanged}" Width="120"/>
+                            <DataGridTextColumn Header="Процесс" Binding="{Binding Process,UpdateSourceTrigger=PropertyChanged}" Width="125"/>
+                            <DataGridTextColumn Header="Код иного замера" Binding="{Binding MeasurementId,UpdateSourceTrigger=PropertyChanged}" Width="140"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+            <TabItem x:Name="ResultPage" Header="Результат">
+                <Grid Margin="10">
+                    <Grid.RowDefinitions><RowDefinition Height="1.2*"/><RowDefinition Height=".65*"/><RowDefinition Height="1.15*"/></Grid.RowDefinitions>
+                    <app:Sketch x:Name="Formed" AutomationProperties.Name="Эскиз сформированного профиля" ShowDimensions="False"/>
+                    <sheet:FlatStripPreview Grid.Row="1" x:Name="Strip" Margin="0,5" AutomationProperties.Name="Эскиз развёрнутой полосы с зонами гиба"/>
+                    <ListBox Grid.Row="2" x:Name="Values" AutomationProperties.Name="Участки, зоны гиба и результаты">
+                        <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

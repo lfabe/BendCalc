@@ -1,23 +1,37 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using BendCalc.Calculations;
+using BendCalc.Infrastructure.Export;
 using static BendCalc.Desktop.Presentation.Numbers;
 
 namespace BendCalc.Desktop.Presentation;
 
 internal sealed record MethodDraft(string Version, ImmutableDictionary<string, string> Inputs, bool IsExample,
-    bool Interpolate, bool WithoutAllowances);
+    bool Interpolate, bool WithoutAllowances, ReportIdentity? Identity = null);
 internal sealed record MethodInput(string Key, string Label, string Unit, string Example, bool IsNumber = true,
-    int Limit = 64, bool Optional = false);
+    int Limit = 64, bool Optional = false, IReadOnlyList<Choice>? Options = null);
 public sealed record Output(string Label, double Number, string Unit = "мм")
 {
-    public string Value => $"{Display(Number, 6)} {Unit}";
-    public string Exact => $"{Raw(Number)} {Unit}";
+    private string Suffix => Unit is "" or "1" ? "" : " " + Unit;
+    public decimal? DecimalValue { get; init; }
+    public string Value => DecimalValue is decimal fixedValue
+        ? Exact.Length <= 18 ? Exact : "≈ " + fixedValue.ToString("G12", Russian) + Suffix
+        : Display(Number, 6) + Suffix;
+    public string Exact => DecimalValue is decimal fixedValue
+        ? fixedValue.ToString("0.############################", Russian) + Suffix : Raw(Number) + Suffix;
 }
 
 public sealed record MethodView(IReadOnlyList<Output> Values, IReadOnlyList<Notice> Diagnostics,
     bool IsExample, string Detail)
 {
+    public WindingResult? Winding { get; init; }
+    internal WindingInput? WindingInput { get; init; }
+    public CurveScene? Scene { get; init; }
+    public bool HasScene => Scene != null;
+    public string PointText { get; init; } = "";
+    public string Substitution { get; init; } = "";
+    public bool HasSubstitution => Substitution.Length > 0;
+    public string? ResolvedSource { get; init; }
     public string Status => Values.Count == 0 ? "Нет действительного результата" : Detail;
     public string Origin => IsExample
         ? "Демонстрационные данные. Изменения примера не подтверждают методику."
@@ -26,7 +40,8 @@ public sealed record MethodView(IReadOnlyList<Output> Values, IReadOnlyList<Noti
 
 public sealed partial class Workspace
 {
-    public IReadOnlyList<MethodCard> Methods => CalculationMethods.All;
+    internal static readonly ImmutableArray<MethodCard> Cards = [.. CalculationMethods.All, .. WindingCalculation.All, .. TechnologyPresenter.All];
+    public IReadOnlyList<MethodCard> Methods => Cards;
     public MethodCard ActiveMethod
     {
         get => Methods.Single(x => x.Id == state.SelectedTool);
@@ -40,6 +55,7 @@ public sealed partial class Workspace
         ? record : MethodPresenter.New(ActiveMethod, false);
     public IReadOnlyList<Field> MethodFields { get; private set; } = [];
     public MethodView Evaluation { get; private set; } = null!;
+    public string MethodSource => Evaluation.ResolvedSource ?? ActiveMethod.Source;
     public bool IsSpringback => ActiveMethod == CalculationMethods.Springback;
     public bool IsCalibration => ActiveMethod == CalculationMethods.SheetInverse;
     public bool IsProfile => IsSpringback || MethodPresenter.IsSheetRule(ActiveMethod);
@@ -58,21 +74,24 @@ public sealed partial class Workspace
     private void SetTool(MethodDraft value, bool rebuild) =>
         Commit(state with { Tools = state.Tools.SetItem(state.SelectedTool, value) }, rebuild, true);
 
+    private object methodSession = new();
     private void BuildMethodEditors()
     {
-        var source = Tool;
         var method = ActiveMethod;
+        var session = methodSession = new object();
+        var inputs = Tool.Inputs;
         MethodFields = MethodPresenter.Fields(method).Select(spec =>
-        {
-            string text = source.Inputs[spec.Key];
-            return new Field(spec.Key, spec.Label, spec.Unit, () => text, v =>
+            new Field(spec.Key, spec.Label, spec.Unit, () => inputs[spec.Key], v =>
             {
-                if (method != ActiveMethod) return;
-                text = v;
+                if (!ReferenceEquals(session, methodSession) || method != ActiveMethod ||
+                    spec.Options != null && !spec.Options.Any(c => c.Key == v)) return;
                 var current = Tool;
-                SetTool(current with { Inputs = current.Inputs.SetItem(spec.Key, v) }, false);
-            }, limit: spec.Limit, multiline: spec.Key == "pairs");
-        }).ToArray();
+                inputs = current.Inputs.SetItem(spec.Key, v);
+                bool reset = method == TechnologyPresenter.Published && spec.Key == "grade";
+                if (reset) inputs = inputs.SetItem("delivery", "");
+                SetTool(current with { Inputs = inputs }, false);
+                if (reset) MethodFields.Single(f => f.Key == "delivery").Refresh();
+            }, limit: spec.Limit, multiline: spec.Key == "pairs", options: spec.Options)).ToArray();
     }
     private void EvaluateTool() => Evaluation = MethodPresenter.Run(ActiveMethod, Tool);
 }
@@ -88,6 +107,8 @@ internal static class MethodPresenter
 
     public static IReadOnlyList<MethodInput> Fields(MethodCard m)
     {
+        if (TechnologyPresenter.All.Contains(m)) return TechnologyPresenter.Fields(m);
+        if (WindingCalculation.All.Contains(m)) return WindingPresenter.Fields(m);
         List<MethodInput> fields = [];
         if (IsSheetRule(m) || m == CalculationMethods.SheetInverse)
         {
@@ -142,6 +163,7 @@ internal static class MethodPresenter
 
     public static MethodView Run(MethodCard m, MethodDraft draft)
     {
+        if (TechnologyPresenter.All.Contains(m)) return TechnologyPresenter.Evaluate(m, draft);
         var values = draft.Inputs;
         var numbers = new Dictionary<string, double>();
         MethodView Fail(string code, string field, string reason, string hint) =>
@@ -160,15 +182,16 @@ internal static class MethodPresenter
                     item.Label, "Неверное число.", "Проверьте знак и десятичный разделитель.");
             numbers.Add(item.Key, x);
         }
+        if (WindingCalculation.All.Contains(m)) return WindingPresenter.Evaluate(m, numbers, draft.IsExample);
         double N(string k) => numbers[k];
         MethodView Result<T>(CalculationOutcome<T> result, Func<T, IReadOnlyList<Output>> outputs,
-            Func<T, string> description) where T : class
+            Func<T, string> description, Func<T, string>? substitute = null) where T : class
         {
             var notices = result.Diagnostics.Select(x => new Notice(x.Code, x.Parameter,
                 x.Reason + (x.ObservedValue is double observation
                     ? $" Наблюдение: {Display(observation, 8)} {x.Unit} (не для применения)." : ""), x.Correction)).ToArray();
             return result.Value is { } value
-                ? new(outputs(value), notices, draft.IsExample, description(value))
+                ? new(outputs(value), notices, draft.IsExample, description(value)) { Substitution = substitute?.Invoke(value) ?? "" }
                 : new([], notices, draft.IsExample, "");
         }
 
@@ -177,12 +200,15 @@ internal static class MethodPresenter
                 [new("Rоси / Dнар", x.RadiusToDiameter, "1"), new("Dнар / t", x.DiameterToThickness, "1"),
                  new("Удлинение образующей", x.OuterElongationPercent, "%"),
                  new("Наружная стенка", x.EstimatedOuterWallMm),
-                 new("Утонение", x.EstimatedThinningPercent, "%")], _ => "Геометрическая оценка, не замер");
+                 new("Утонение", x.EstimatedThinningPercent, "%")], _ => "Геометрическая оценка, не замер",
+                    x => $"R/D = {values["r"]}/{values["d"]}; D/t = {values["d"]}/{values["t"]}. " +
+                        $"u = {values["d"]}/(2 × {values["r"]}); tнар = {values["t"]}/(1 + u) = {Raw(x.EstimatedOuterWallMm)} мм.");
 
         if (m == CalculationMethods.Ovality)
             return Result(RoundTube.MeasureOvality(new(N("d"), new(values["station"], N("max")),
                 new(values["station"], N("min")))), x => [new("Овальность", x.Percent, "%")],
-                _ => "По фактическим замерам одного сечения");
+                _ => "По фактическим замерам одного сечения",
+                x => $"O = 100 × ({values["max"]} − {values["min"]})/{values["d"]} = {Raw(x.Percent)} %.");
 
         SheetGeometry Sheet() => new(N("a"), N("b"), N("t"), N("r"), double.DegreesToRadians(N("turn")),
             FlangeReference.OutsideVirtualApex);
@@ -236,6 +262,16 @@ internal static class MethodPresenter
              new("Компенсация со знаком", double.RadiansToDegrees(x.CompensationRad), "°"),
              new("Свободный поворот", double.RadiansToDegrees(x.ReleasedRad), "°")],
             x => x.IsInterpolated ? $"Интерполяция между {Display(double.RadiansToDegrees(x.Lower.ReleasedRad))}° и " +
-                $"{Display(double.RadiansToDegrees(x.Upper.ReleasedRad))}°" : "Точный узел таблицы");
+                $"{Display(double.RadiansToDegrees(x.Upper.ReleasedRad))}°" : "Точный узел таблицы",
+            x =>
+            {
+                static string Deg(double q) => Raw(double.RadiansToDegrees(q)) + "°";
+                string calculation = x.IsInterpolated
+                    ? $"p = {Deg(x.Lower.LoadedRad)} + ({Deg(x.Upper.LoadedRad)} − {Deg(x.Lower.LoadedRad)}) × " +
+                        $"({values["target"]}° − {Deg(x.Lower.ReleasedRad)}) / ({Deg(x.Upper.ReleasedRad)} − {Deg(x.Lower.ReleasedRad)})"
+                    : $"p = {Deg(x.LoadedRad)}";
+                return calculation + $". Δ = {Deg(x.LoadedRad)} − ({values["target"]}°) = {Deg(x.CompensationRad)}. " +
+                    "Ввод и вывод в градусах, вычисление в радианах. Δ добавляют к свободному повороту.";
+            });
     }
 }

@@ -42,6 +42,21 @@ Require(!TechnologyEstimates.OutsideHoleEdge(new(10.5m,5.000001m,2m,90m,HoleGuid
 Require(TechnologyEstimates.FlatHoleGap(new(1.5m,2m,1m)).Values is { SignedGapMm:0m,OverlapsZone:false });
 Require(TechnologyEstimates.FlatHoleGap(new(1.5m,2.000001m,1m)).Values is { SignedGapMm:-.0000005m,OverlapsZone:true });
 Require(!TechnologyEstimates.RadiusLimits(new(context,2m,[profile with { ToolRadiusFactor=1e-28m }])).IsAvailable);
+var published=new PublishedFinishedRadiusInput(PublishedSheetGrade.Strenx700McD,RollingDirection.Along,4m,90m,4.8m,true);
+foreach(var grade in new[]{PublishedSheetGrade.Strenx700McD,PublishedSheetGrade.Strenx700McE})
+foreach(var direction in new[]{RollingDirection.Along,RollingDirection.Across})
+{
+    var e=published with { Grade=grade,BendLine=direction };
+    Equal(4.8m,TechnologyEstimates.PublishedFinishedRadius(e).Values!.MinimumInsideRadiusMm);
+    Require(!TechnologyEstimates.PublishedFinishedRadius(e with { FinishedInsideRadiusMm=4.79m }).Values!.MeetsReference);
+    Require(TechnologyEstimates.PublishedFinishedRadius(e with { FinishedInsideRadiusMm=4.81m }).Values!.MeetsReference);
+}
+foreach(var invalid in new[]{published with{AsDelivered=false},published with{TurnDegrees=75m},published with{ThicknessMm=3.005m},
+        published with{Grade=(PublishedSheetGrade)99},published with{ThicknessMm=10.01m},published with{BendLine=(RollingDirection)99}})
+    Require(!TechnologyEstimates.PublishedFinishedRadius(invalid).IsAvailable);
+Equal(2.4m,TechnologyEstimates.PublishedFinishedRadius(published with { ThicknessMm=3m }).Values!.MinimumInsideRadiusMm);
+Equal(7.2m,TechnologyEstimates.PublishedFinishedRadius(published with { ThicknessMm=6m }).Values!.MinimumInsideRadiusMm);
+Equal(16m,TechnologyEstimates.PublishedFinishedRadius(published with { ThicknessMm=10m }).Values!.MinimumInsideRadiusMm);
 Console.WriteLine("PASS: force, limits under explicit source, rejected domains, outside edge and independent flat bend gap.");
 static void Equal(decimal a,decimal b) { if(a!=b) throw new Exception($"{a} != {b}"); }
 static void Require(bool value) { if(!value) throw new Exception("Expected an explicit estimate or explicit rejection."); }

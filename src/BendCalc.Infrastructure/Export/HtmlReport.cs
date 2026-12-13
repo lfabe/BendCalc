@@ -45,12 +45,39 @@ public sealed record ReportMarker(double X, double Y, string Text);
 public sealed record ReportSketch(double MinX, double MinY, double MaxX, double MaxY, IReadOnlyList<ReportSegment> Segments)
 {
     public IReadOnlyList<ReportMarker> Markers { get; init; } = [];
+    public string? ProjectionNote { get; init; }
 }
 public sealed record CalculationReport(ReportIdentity Identity, string Status, DateTimeOffset Date, string AppVersion,
     ReportSketch? Sketch, IReadOnlyList<ReportItem> Inputs, ReportMethod Method, IReadOnlyList<ReportItem> Breakdown,
     IReadOnlyList<ReportItem> Results, IReadOnlyList<ReportItem> Diagnostics)
 {
     public IReadOnlyList<ReportItem> Mass { get; init; } = [];
+    public string? ResultsTitle { get; init; }
+    public string? SketchUnavailableNote { get; init; }
+
+    /// <summary>Require a complete presentation snapshot before viewing or rendering a saved report.</summary>
+    public void EnsureValid()
+    {
+        if(Identity is not { Designation:not null,PartName:not null,Variant:not null,Author:not null,Reviewer:not null } ||
+           Method is not { Name:not null,Version:not null,Source:not null,Applicability:not null } ||
+           string.IsNullOrWhiteSpace(Status) || AppVersion is null || Date==default ||
+           ResultsTitle is {Length:>64} || SketchUnavailableNote is {Length:>75})
+            throw new ArgumentException("Реквизиты отчёта отсутствуют или повреждены.");
+        foreach(var table in new[]{Inputs,Breakdown,Results,Diagnostics,Mass})
+            if(table is null || table.Count>10_000 || table.Any(row=>row is not { Name:not null,Value:not null }))
+                throw new ArgumentException("Таблица отчёта отсутствует, слишком велика или содержит повреждённую строку.");
+        if(Sketch is not { } s) return;
+        if(s.Segments is null || s.Segments.Count is <1 or >20_000 || s.Markers is null || s.Markers.Count>512 ||
+           !double.IsFinite(s.MinX) || !double.IsFinite(s.MinY) || !double.IsFinite(s.MaxX) || !double.IsFinite(s.MaxY) ||
+           s.MinX>s.MaxX || s.MinY>s.MaxY || (s.MinX==s.MaxX && s.MinY==s.MaxY) ||
+           s.Markers.Any(m=>m is null || m.Text is null || !double.IsFinite(m.X) || !double.IsFinite(m.Y)))
+            throw new ArgumentException("Состав эскиза или координаты меток повреждены.");
+        foreach(var line in s.Segments)
+        {
+            if(line is null || line.Label is null) throw new ArgumentException("Отсутствует элемент или метка эскиза.");
+            line.EnsureValid();
+        }
+    }
 }
 
 /// <summary>Static, self-contained printable HTML. Supplied strings are never treated as markup.</summary>
@@ -61,6 +88,7 @@ public static class HtmlReport
     public static string Render(CalculationReport report)
     {
         ArgumentNullException.ThrowIfNull(report);
+        report.EnsureValid();
         var r = report;
         var b = new StringBuilder();
         b.Append("""
@@ -79,12 +107,13 @@ public static class HtmlReport
         b.Append("<p class=\"status\">").Append(E(r.Status)).Append("</p>");
         Table(b, "Деталь", [new("Обозначение",r.Identity.Designation),new("Наименование",r.Identity.PartName),new("Исполнение",r.Identity.Variant)]);
         b.Append("<h2>Эскиз</h2>");
-        if (r.Sketch is null) b.Append("<p>Эскиз недоступен для текущего состояния расчёта.</p>");
+        if (r.Sketch is null) b.Append("<p>").Append(E(r.SketchUnavailableNote ??
+            "Эскиз недоступен для текущего состояния расчёта.")).Append("</p>");
         else Draw(b, r.Sketch);
         Table(b, "Исходные параметры и размерные базы", r.Inputs);
         Table(b, "Методика", [new("Название",r.Method.Name),new("Версия",r.Method.Version),new("Источник",r.Method.Source),new("Применимость",r.Method.Applicability)]);
         Table(b, "Формулы и состав расчёта", r.Breakdown);
-        Table(b, "Длины и припуски", r.Results);
+        Table(b, r.ResultsTitle??"Длины и припуски", r.Results);
         Table(b, "Масса и плотность", r.Mass);
         Table(b, "Диагностика и допущения", r.Diagnostics);
         Table(b, "Реквизиты расчёта", [new("Дата", r.Date.ToString("yyyy-MM-dd HH:mm:ss zzz",Invariant)),
@@ -165,7 +194,8 @@ public static class HtmlReport
         var labelSize = F(Math.Max(0.12, Math.Max(w,h)/35));
         foreach (var marker in sketch.Markers)
             b.Append($"<text x=\"{F(marker.X)}\" y=\"{F(-marker.Y)}\" font-size=\"{labelSize}\" fill=\"#182335\">{E(marker.Text)}</text>");
-        b.Append("</svg><figcaption>Контрольная схема. Размеры в разделе исходных параметров, единицы — согласно расчёту.</figcaption></figure>");
+        b.Append("</svg><figcaption>").Append(E(sketch.ProjectionNote ??
+            "Контрольная схема. Размеры в разделе исходных параметров, единицы — согласно расчёту.")).Append("</figcaption></figure>");
     }
 
     private static string E(string? value)

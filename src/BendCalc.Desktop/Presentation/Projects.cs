@@ -119,11 +119,22 @@ public sealed partial class Workspace
             var result = MethodPresenter.Run(card, x.Value);
             return new
             {
-                card.Id, card.Version, card.Source, result.Status, result.IsExample,
-                values = result.Values.Select(v => new { v.Label, v.Number, v.Unit }), issues = result.Diagnostics
+                card.Id, card.Version, Source = result.ResolvedSource ?? card.Source, result.Status, result.IsExample,
+                values = result.Values.Select(v => new { v.Label, Number = v.DecimalValue is decimal exact ? (object)exact : v.Number, v.Unit }), issues = result.Diagnostics
             };
         })
         };
+        if (state.Tube != null)
+        {
+            var tube = Spatial.Geometry;
+            var stock = Spatial.Stock;
+            archive["spatial"] = new
+            {
+                method = TubeWorkspace.Method, version = TubeDraft.CurrentVersion, status = Spatial.Status,
+                tube?.TotalLengthMm, tube?.Clearance, tube?.Segments, stock?.SectionAreaMm2, stock?.BlankLengthMm,
+                stock?.ProductMassKg, stock?.BlankMassKg, stock?.AllowanceTotalMm, Spatial.Notices
+            };
+        }
         if (state.Blank is not null)
         {
             var r = Blank.Result;
@@ -154,6 +165,10 @@ public sealed partial class Workspace
             file.Archive.ValueKind != JsonValueKind.Object) throw Invalid();
         var draft = file.Draft;
         if (draft.Identity != null) ValidateIdentity(draft.Identity);
+        if (draft.Tube != null && draft.Tube.Version != TubeDraft.CurrentVersion)
+            throw new ArchiveException("BC-016. Версия пространственной геометрии не поддерживается.",
+                ArchiveText(file.Archive), false);
+        draft.Tube?.Validate();
         draft.Cut?.Validate();
         draft.Blank?.Validate();
         static bool Ok(string? value, int limit = 64) => value != null && value.Length <= limit &&
@@ -198,11 +213,13 @@ public sealed partial class Workspace
         foreach (var (id, item) in draft.Tools)
         {
             if (item == null) throw Invalid();
+            if (item.Identity != null) ValidateIdentity(item.Identity);
             var card = Methods.SingleOrDefault(m => m.Id == id && m.Version == item.Version) ?? throw Incompatible();
             var fields = MethodPresenter.Fields(card);
             if (fields.Count != item.Inputs.Count || (item.Interpolate && card != CalculationMethods.Springback)
                 || (item.WithoutAllowances && card != CalculationMethods.SheetInverse)
-                || fields.Any(f => !item.Inputs.TryGetValue(f.Key, out var v) || !Ok(v, f.Limit))) throw Invalid();
+                || fields.Any(f => !item.Inputs.TryGetValue(f.Key, out var v) || !Ok(v, f.Limit)
+                    || f.Options != null && !f.Options.Any(c => c.Key == v))) throw Invalid();
         }
     }
 }

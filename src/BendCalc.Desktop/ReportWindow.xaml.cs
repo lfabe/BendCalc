@@ -9,23 +9,27 @@ namespace BendCalc.Desktop;
 
 public partial class ReportWindow : Window
 {
-    private readonly Workspace workspace;
+    private readonly Action<ReportIdentity> remember;
     private readonly CalculationReport snapshot;
     private readonly bool row;
 
-    public ReportWindow(Workspace source, bool selectedRow)
+    public ReportWindow(Workspace source, bool selectedRow) : this(source.PartSheet(selectedRow)) { }
+
+    public ReportWindow(SheetPreview request)
     {
-        workspace = source;
-        row = selectedRow;
-        var header = source.ReportIdentityFor(row);
-        snapshot = source.CreateReport(row, header, DateTimeOffset.Now);
+        row = request.Row;
+        remember = request.Remember;
+        snapshot = request.Snapshot;
+        var header = snapshot.Identity;
         InitializeComponent();
         MaxWidth = Math.Max(MinWidth, SystemParameters.WorkArea.Width);
         MaxHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height);
         DataContext = snapshot;
-        Description.Text = row ? "Исполнение · " + source.Batch.Selected!.Summary : "Деталь · " + source.FormName;
-        PartSketch.Drawing = row ? source.Batch.Selected!.Drawing : source.Drawing;
-        if (PartSketch.Drawing?.Model == null) PartSketch.Visibility = Visibility.Collapsed;
+        Description.Text = request.Caption;
+        PartSketch.Drawing = request.Part;
+        Curve.Scene = request.Scene;
+        if (request.Part?.Model == null) PartSketch.Visibility = Visibility.Collapsed;
+        if (request.Scene == null) Curve.Visibility = Visibility.Collapsed;
         Designation.Text = header.Designation;
         PartName.Text = header.PartName;
         Variant.Text = header.Variant;
@@ -37,9 +41,12 @@ public partial class ReportWindow : Window
             : "Заполните нужные поля. Имена пользователя и компьютера автоматически не подставляются.";
     }
 
-    public static void OpenFor(Window owner, Workspace source, bool selectedRow)
+    public static void OpenFor(Window owner, Workspace source, bool selectedRow) =>
+        OpenFor(owner, () => source.PartSheet(selectedRow));
+
+    public static void OpenFor(Window owner, Func<SheetPreview> create)
     {
-        try { new ReportWindow(source, selectedRow) { Owner = owner }.ShowDialog(); }
+        try { new ReportWindow(create()) { Owner = owner }.ShowDialog(); }
         catch (Exception error) when (BatchImportWindow.IsFileProblem(error))
         {
             MessageBox.Show(owner, error.Message, "Расчётный лист", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -66,7 +73,7 @@ public partial class ReportWindow : Window
             if (dialog.ShowDialog(this) != true) return;
             if (File.Exists(dialog.FileName)) throw new IOException("Файл уже существует. Выберите новое имя.");
             write(dialog.FileName, snapshot with { Identity = meta });
-            if (Remember.IsChecked == true) workspace.RememberIdentity(meta, row);
+            if (Remember.IsChecked == true) remember(meta);
             DialogResult = true;
         }
         catch (Exception error) when (BatchImportWindow.IsFileProblem(error))

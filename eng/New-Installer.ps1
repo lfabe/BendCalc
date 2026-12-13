@@ -28,7 +28,7 @@ function Assert-NoLink([System.IO.FileSystemInfo]$Item) {
 }
 Push-Location -LiteralPath $repo
 try {
-    & dotnet publish $project --configuration Release --runtime win-x64 --self-contained true --output $publish "-p:Version=$Version"
+    & dotnet publish $project --configuration Release --runtime win-x64 --self-contained true '-m:1' --disable-build-servers --output $publish "-p:Version=$Version" '-p:BendCalcPackagingLock=true' '-p:DebugType=None' '-p:DebugSymbols=false' '-p:ContinuousIntegrationBuild=true'
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit $LASTEXITCODE" }
     if (-not (Test-Path -LiteralPath (Join-Path $publish 'BendCalc.Desktop.exe') -PathType Leaf)) {
         throw 'The published output is missing the application executable.'
@@ -37,6 +37,9 @@ try {
     $items | ForEach-Object { Assert-NoLink $_ }
     $files = @($items | Where-Object { -not $_.PSIsContainer } | Sort-Object FullName)
     if ($files.Count -eq 0) { throw 'Publish directory is empty.' }
+    if ($files | Where-Object { $_.Extension -in @('.pdb','.dbg','.mdb') }) {
+        throw 'Debug symbols must not be distributed.'
+    }
     $install = foreach ($file in $files) {
         $r = [IO.Path]::GetRelativePath($publish, $file.FullName)
         if ([IO.Path]::IsPathRooted($r) -or $r.StartsWith('..\', [StringComparison]::Ordinal) -or $r -match '[*?]') {
@@ -45,7 +48,13 @@ try {
         $d = [IO.Path]::GetDirectoryName($r)
         $destination = if ([string]::IsNullOrEmpty($d)) { '$INSTDIR\app' } else { '$INSTDIR\app\' + (Escape-NsisLiteral $d) }
         'SetOutPath "' + $destination + '"'
+        'IfErrors bendcalc_ioerror'
         'File "' + (Escape-NsisLiteral $file.FullName) + '"'
+        'IfErrors bendcalc_ioerror'
+    }
+    $check = foreach ($file in $files) {
+        $r = [IO.Path]::GetRelativePath($publish, $file.FullName)
+        'IfFileExists "$INSTDIR\app\' + (Escape-NsisLiteral $r) + '" bendcalc_conflict'
     }
     $remove = @(
         foreach ($file in $files) {
@@ -60,18 +69,35 @@ try {
     )
     $instNsh = Join-Path $stage 'install.nsh'
     $removeNsh = Join-Path $stage 'remove.nsh'
+    $checkNsh = Join-Path $stage 'check.nsh'
     $encoding = [Text.UTF8Encoding]::new($true, $true)
+    [IO.File]::WriteAllLines($checkNsh, [string[]]$check, $encoding)
     [IO.File]::WriteAllLines($instNsh, [string[]]$install, $encoding)
     [IO.File]::WriteAllLines($removeNsh, [string[]]$remove, $encoding)
     $nsi = Join-Path $repo 'setup/BendCalc.nsi'
-    & $compiler "/DOUTPUT=$temporaryInstaller" "/DINSTALL_INSTRUCTIONS=$instNsh" "/DREMOVE_INSTRUCTIONS=$removeNsh" "/DVERSION=$Version" $nsi
+    & $compiler "/DOUTPUT=$temporaryInstaller" "/DINSTALL_INSTRUCTIONS=$instNsh" "/DREMOVE_INSTRUCTIONS=$removeNsh" "/DCHECK_INSTRUCTIONS=$checkNsh" "/DVERSION=$Version" $nsi
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $temporaryInstaller -PathType Leaf)) {
         throw "makensis failed with exit $LASTEXITCODE"
     }
-    [IO.File]::Move($temporaryInstaller, $artifact, $false)
-    $hash = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash.ToLowerInvariant()
-    [IO.File]::WriteAllText($artifact + '.sha256', "$hash  $([IO.Path]::GetFileName($artifact))`n", [Text.UTF8Encoding]::new($false))
+    $hash = (Get-FileHash -LiteralPath $temporaryInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
+    $stagedHash = Join-Path $stage 'installer.sha256'
+    [IO.File]::WriteAllText($stagedHash, "$hash  $([IO.Path]::GetFileName($artifact))`n", [Text.UTF8Encoding]::new($false))
+    $finalHash = $artifact + '.sha256'
+    [IO.File]::Move($stagedHash, $finalHash, $false)
+    try { [IO.File]::Move($temporaryInstaller, $artifact, $false) }
+    catch {
+        # Only roll back our newly created sidecar, never an artifact or a different file.
+        if ((Test-Path -LiteralPath $finalHash -PathType Leaf) -and
+            ([IO.File]::ReadAllText($finalHash).StartsWith("$hash ", [StringComparison]::Ordinal))) {
+            [IO.File]::Delete($finalHash)
+        }
+        throw
+    }
     Get-Item -LiteralPath $artifact | Select-Object Name, Length, @{n='SHA256';e={$hash}}
 } finally {
     Pop-Location
+    $stageEntry = Get-Item -LiteralPath $stage -ErrorAction SilentlyContinue
+    if ($stageEntry -and -not ($stageEntry.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        [IO.Directory]::Delete($stage, $true)
+    }
 }

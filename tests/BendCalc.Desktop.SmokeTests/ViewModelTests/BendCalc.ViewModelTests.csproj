@@ -10,6 +10,8 @@
   <ItemGroup>
     <Compile Include="../../../src/BendCalc.Desktop/Presentation/**/*.cs" LinkBase="Presentation" />
     <ProjectReference Include="../../../src/BendCalc.Geometry/BendCalc.Geometry.csproj" />
+    <ProjectReference Include="../../../src/BendCalc.Spatial/BendCalc.Spatial.csproj" />
+    <ProjectReference Include="../../../src/BendCalc.Technology/BendCalc.Technology.csproj" />
     <ProjectReference Include="../../../src/BendCalc.Dxf/BendCalc.Dxf.csproj" />
     <ProjectReference Include="../../../src/BendCalc.Application/BendCalc.Application.csproj" />
     <ProjectReference Include="../../../src/BendCalc.Optimization/BendCalc.Optimization.csproj" />

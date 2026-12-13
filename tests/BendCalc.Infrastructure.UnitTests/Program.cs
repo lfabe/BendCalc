@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.Json;
 using BendCalc.Infrastructure.Projects;
 using BendCalc.Infrastructure.Export;
@@ -190,7 +191,7 @@ try
     var one = archive.Create(profileId, draftProfile);
     Equal(1, one.Version);
     Equal(0.4m, archive.Open(profileId, 1).Draft.Parameters["K"]);
-    var two = archive.Append(profileId, 1, draftProfile with { Parameters = new Dictionary<string, decimal> { ["K"] = 0.41m } });
+    var two = archive.Append(profileId, 1, one.Fingerprint, draftProfile with { Parameters = new Dictionary<string, decimal> { ["K"] = 0.41m } });
     Equal(2, two.Version);
     Equal(0.4m, archive.Open(profileId, 1).Draft.Parameters["K"]);
     Equal(0.41m, archive.Open(profileId, 2).Draft.Parameters["K"]);
@@ -198,9 +199,9 @@ try
     Equal(true, archive.CanApply(one, scope, "sheet-k", "1"));
     Equal(false, archive.CanApply(one, scope with { Tool = "Другая" }, "sheet-k", "1"));
     Equal(false, archive.CanApply(one, scope, "sheet-k", "2"));
-    Throws<ProjectConflictException>(() => archive.Append(profileId, 1, draftProfile));
-    Throws<ArgumentException>(() => archive.Append(profileId, 2, draftProfile with { Evidence = ProfileEvidence.EnterpriseApproved }));
-    Throws<ArgumentException>(() => archive.Append(profileId, 2, draftProfile with { Trials = [new("same", 90m,2m,96m),new("same",90m,2m,95m)] }));
+    Throws<ProjectConflictException>(() => archive.Append(profileId, 1, one.Fingerprint, draftProfile));
+    Throws<ArgumentException>(() => archive.Append(profileId, 2, two.Fingerprint, draftProfile with { Evidence = ProfileEvidence.EnterpriseApproved }));
+    Throws<ArgumentException>(() => archive.Append(profileId, 2, two.Fingerprint, draftProfile with { Trials = [new("same", 90m,2m,96m),new("same",90m,2m,95m)] }));
     Throws<ArgumentException>(() => archive.Create(Guid.NewGuid(), draftProfile with {
         Evidence = ProfileEvidence.Experimental, ApprovalReference = "Документ испытаний", Author = "Технолог", Window = new(85m,95m,1.5m,2.5m),
         Trials=[new("sample1",90m,2m,96m),new("sample2",90m,2m,95.9m)]
@@ -219,10 +220,24 @@ try
     Equal(16m,confirmed.Draft.DieOpeningMm);
     Equal(.1m,ProfileArchive.TrialGroups(confirmed).Single(g=>g.TurnDegrees==90m).SpreadMm);
     Equal(1,ProfileArchive.TrialGroups(confirmed).Single(g=>g.TurnDegrees==-90m).Count);
-    Throws<ArgumentException>(()=>archive.Append(confirmedId,1,confirmedDraft));
-    Equal(ProfileEvidence.User,archive.Append(confirmedId,1,ProfileArchive.AsUserRevision(confirmed)).Draft.Evidence);
+    Throws<ArgumentException>(()=>archive.Append(confirmedId,1,confirmed.Fingerprint,confirmedDraft));
+    Throws<ProjectConflictException>(()=>archive.Append(confirmedId,1,new string('0',64),ProfileArchive.AsUserRevision(confirmed)));
+    var downgraded=archive.Append(confirmedId,1,confirmed.Fingerprint,ProfileArchive.AsUserRevision(confirmed));
+    Equal(ProfileEvidence.User,downgraded.Draft.Evidence);
     Equal(ProfileEvidence.Experimental,archive.Open(confirmedId,1).Draft.Evidence);
-    Equal(ProfileEvidence.Experimental,archive.Append(confirmedId,2,confirmedDraft,reaffirmEvidence:true).Draft.Evidence);
+    Equal(ProfileEvidence.Experimental,archive.Append(confirmedId,2,downgraded.Fingerprint,confirmedDraft,reaffirmEvidence:true).Draft.Evidence);
+    var storePath=Path.Combine(folder.FullName,"profiles","profile-"+confirmedId.ToString("N")+"-v000001.bcproj");
+    var previous=store.Open(storePath);
+    var broken=JsonNode.Parse(previous.Data.GetRawText())!.AsObject();
+    if(!broken["draft"]!["trials"]![0]!["geometry"]!.AsObject().Remove("insideRadiusMm"))
+        throw new Exception("No mandatory radius in saved sample.");
+    store.Save(storePath,previous,System.Text.Json.JsonSerializer.SerializeToElement(broken));
+    Throws<FormatException>(()=>archive.Open(confirmedId,1));
+    var maximum = Enumerable.Range(0,ProfileArchive.MaxTrials).Select(i =>
+        confirmedDraft.Trials[0] with { Id = "образец-"+i }).ToArray();
+    var many=archive.Create(Guid.NewGuid(),draftProfile with { Trials=maximum });
+    Equal(ProfileArchive.MaxTrials,archive.Open(many.Id,1).Draft.Trials.Count);
+    Throws<ArgumentException>(()=>archive.Create(Guid.NewGuid(),draftProfile with { Trials=[.. maximum,confirmedDraft.Trials[0]] }));
     Console.WriteLine("PASS: versioning, Russian drafts, CAS conflicts, backup, invalid JSON, size limit and migration.");
 }
 finally { folder.Delete(recursive: true); }

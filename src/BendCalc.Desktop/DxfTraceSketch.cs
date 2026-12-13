@@ -39,13 +39,8 @@ public sealed class DxfTraceSketch : FrameworkElement
             var s = row.Source;
             Include(s.StartMm); Include(s.EndMm);
             if (s.CenterMm is not Point2 center || s.RadiusMm is not double radius) continue;
-            double start = Math.Atan2(s.StartMm.Y - center.Y, s.StartMm.X - center.X);
-            for (int i = 0; i < 4; i++)
-            {
-                double a = i * Math.PI / 2;
-                double delta = ((a - start) * Math.Sign(s.SweepRadians) + Math.Tau) % Math.Tau;
-                if (delta <= Math.Abs(s.SweepRadians)) Include(center + new Point2(Math.Cos(a), Math.Sin(a)) * radius);
-            }
+            var b = CurveScene.ArcEnvelope(s.StartMm, s.EndMm, center, radius, s.SweepRadians);
+            Include(new(b.MinX, b.MinY)); Include(new(b.MaxX, b.MaxY));
         }
         var k = Math.Min((ActualWidth - 46) / (x1 - x0), (ActualHeight - 46) / (y1 - y0));
         if (!double.IsFinite(k) || k <= 0) return;

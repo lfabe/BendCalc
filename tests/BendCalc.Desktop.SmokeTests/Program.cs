@@ -35,6 +35,8 @@ internal static class Program
         var result = (TextBlock)main.FindName("LengthResult");
         Check(result.Text.StartsWith("198,849", StringComparison.Ordinal), "Incorrect initial length display");
         var input = Children<TextBox>(main).First(x => x.DataContext is Field { Key: "H" });
+        Check(Children<Button>(main).Any(b => b.Content?.ToString() == "Координаты и шаблоны…"),
+            "Coordinate editor not reachable");
         Capture(main, "geometry");
         input.SetCurrentValue(TextBox.TextProperty, "52,25");
         Pump(main);
@@ -85,6 +87,9 @@ internal static class Program
         var tabs = (TabControl)main.FindName("Modes");
         tabs.SelectedItem = main.FindName("ToolsTab");
         Pump(main);
+        Check(Children<Button>(main).Any(b => b.Content?.ToString() == "Профили…") &&
+            Children<Button>(main).Any(b => b.Content?.ToString() == "Листовая развёртка…"),
+            "Profile and strip editors have no entry point");
         foreach (var tool in workspace.Methods)
         {
             workspace.ActiveMethod = tool;
@@ -93,6 +98,59 @@ internal static class Program
             Check(workspace.Evaluation.Values.Count > 0, "Method did not show example: " + tool.Id);
         }
         Capture(main, "methods");
+        workspace.ActiveMethod = workspace.Methods.Single(m => m.Id == "sheet.radius.ssab.700mcd-e");
+        Pump(main);
+        ComboBox Option(string key) => Children<ComboBox>(main).Single(x => x.IsVisible && x.DataContext is Field f && f.Key == key);
+        Check((string)Option("grade").SelectedValue == "Strenx700McD" &&
+            (string)Option("delivery").SelectedValue == "Yes", "Closed list did not bind");
+        Option("grade").SetCurrentValue(ComboBox.SelectedValueProperty, "Strenx700McE");
+        Pump(main);
+        Check(workspace.Evaluation.Values.Count == 0 && (string)Option("delivery").SelectedValue == "",
+            "Changing material retained delivery confirmation");
+        Option("delivery").SetCurrentValue(ComboBox.SelectedValueProperty, "Yes");
+        Pump(main);
+        Check(workspace.Evaluation.Values.First().Exact == "4,8 мм", "Confirmed table estimate missing");
+        Capture(main, "radius");
+        workspace.ActiveMethod = BendCalc.Calculations.WindingCalculation.Helix;
+        workspace.LoadExample();
+        Pump(main);
+        var orbit = Children<OrbitView>(main).Single(v => v.IsVisible);
+        var helix = workspace.Evaluation.Winding;
+        Check(orbit.Scene != null && helix != null, "Missing 3D preview");
+        orbit.Rotate(.2, .1);
+        orbit.Zoom(2);
+        Pump(main);
+        Capture(main, "helix");
+        orbit.Fit();
+        Check(ReferenceEquals(helix, workspace.Evaluation.Winding), "Camera changed winding result");
+        var curveReport = new ReportWindow(workspace.MethodSheet()) { ShowInTaskbar = false, ShowActivated = false };
+        curveReport.Show(); Pump(curveReport);
+        Check(Children<OrbitView>(curveReport).Any(v => v.IsVisible && v.Scene != null) &&
+            !Children<Sketch>(curveReport).Any(v => v.IsVisible), "Winding report showed unrelated part");
+        curveReport.Close();
+        workspace.MethodFields[0].Text = "";
+        Pump(main);
+        Check(orbit.Scene == null && !orbit.IsVisible, "Failed calculation kept 3D preview");
+        tabs.SelectedItem = main.FindName("SpatialTab");
+        workspace.Spatial.Example();
+        Pump(main);
+        var tubePanel = Children<TubeView>(main).Single();
+        var tubeSketch = Children<OrbitView>(tubePanel).Single();
+        var tubeInput = (DataGrid)tubePanel.FindName("Links");
+        Check(tubeInput.Items.Count == 5 && tubeSketch.IsVisible && tubeSketch.Scene?.Strokes.Count == 5,
+            "Spatial path was not shown");
+        var lengthInput = Children<TextBox>(tubeInput).First(x => x.DataContext is TubeRow { Id: "S1" });
+        lengthInput.SetCurrentValue(TextBox.TextProperty, "25,5");
+        Pump(main);
+        Check(workspace.Spatial.Geometry?.TotalLengthMm is double length && Math.Abs(length - 40.5 - Math.PI * 10) < 1e-8,
+            "Edited spatial length not reflected");
+        Capture(main, "tube");
+        lengthInput.SetCurrentValue(TextBox.TextProperty, "25,");
+        Pump(main);
+        Check(tubeSketch.Scene == null && !tubeSketch.IsVisible && workspace.Spatial.Map.Count == 0,
+            "Invalid spatial row retained sketch");
+        workspace.Undo(); Pump(main);
+        Check(tubeSketch.Scene != null, "Undo did not restore spatial preview");
         tabs.SelectedItem = main.FindName("CutTab");
         workspace.Cutting.LoadExample();
         Pump(main);

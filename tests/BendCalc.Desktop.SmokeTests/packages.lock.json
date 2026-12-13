@@ -46,7 +46,9 @@
           "BendCalc.Geometry": "[1.0.0, )",
           "BendCalc.Infrastructure": "[1.0.0, )",
           "BendCalc.Optimization": "[1.0.0, )",
-          "BendCalc.Reports.Pdf": "[1.0.0, )"
+          "BendCalc.Reports.Pdf": "[1.0.0, )",
+          "BendCalc.Spatial": "[1.0.0, )",
+          "BendCalc.Technology": "[1.0.0, )"
         }
       },
       "bendcalc.dxf": {
@@ -71,6 +73,12 @@
           "PDFsharp": "[6.2.4, 6.2.4]",
           "System.Security.Cryptography.Pkcs": "[10.0.16, 10.0.16]"
         }
+      },
+      "bendcalc.spatial": {
+        "type": "Project"
+      },
+      "bendcalc.technology": {
+        "type": "Project"
       }
     }
   }

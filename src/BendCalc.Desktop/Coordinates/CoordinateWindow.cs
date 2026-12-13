@@ -32,7 +32,7 @@ public sealed class CoordinateWindow : Window
     private readonly Dictionary<string,TextBox> inputs=new(StringComparer.Ordinal);
     private readonly DataGrid stepGrid,pinGrid,parameterGrid,bindingGrid,overridesGrid;
     private readonly TextBlock status=new() { TextWrapping=TextWrapping.Wrap,Margin=new(0,8,0,7) };
-    private readonly ComboBox section=new() { ItemsSource=Enum.GetValues<SectionKind>(),MinWidth=120 };
+    private readonly ComboBox section=new() { ItemsSource=Options<SectionKind>(),SelectedValuePath="Value",DisplayMemberPath="Label",MinWidth=120 };
     private readonly ComboBox mirror=new() { ItemsSource=new[]{"Нет","Добавить отражённый обратный обход","Только отразить цепь"},MinWidth=180 };
     private readonly CheckBox reverse=new() { Content="Обратить обход после проверки привязок" };
     private readonly CheckBox close=new() { Content="Замкнутая ось" };
@@ -92,8 +92,10 @@ public sealed class CoordinateWindow : Window
         TextColumn(stepGrid,"X конца",nameof(StepEdit.X)); TextColumn(stepGrid,"Y конца",nameof(StepEdit.Y));
         TextColumn(stepGrid,"Длина, мм",nameof(StepEdit.Length));TextColumn(stepGrid,"R, мм",nameof(StepEdit.Radius));
         TextColumn(stepGrid,"Поворот, °",nameof(StepEdit.Sweep)); EnumColumn<RadiusBasis>(stepGrid,"База R",nameof(StepEdit.Basis));
-        var branchColumn=new DataGridComboBoxColumn { Header="Ветвь дуги",ItemsSource=new object?[]{null}.Concat(Enum.GetValues<ArcBranch>().Cast<object>()).ToArray(),
-            SelectedItemBinding=new Binding(nameof(StepEdit.Branch)){Mode=BindingMode.TwoWay} };
+        var branchColumn=new DataGridComboBoxColumn { Header="Ветвь дуги",
+            ItemsSource=new[]{new Option<ArcBranch?>(null,"Не задана")}.Concat(Enum.GetValues<ArcBranch>().Select(v=>new Option<ArcBranch?>(v,Caption(v)))).ToArray(),
+            SelectedValuePath="Value",DisplayMemberPath="Label",
+            SelectedValueBinding=new Binding(nameof(StepEdit.Branch)){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged} };
         stepGrid.Columns.Add(branchColumn);
         TextColumn(stepGrid,"Метка",nameof(StepEdit.Label)); Flag(stepGrid,"Учесть",nameof(StepEdit.Included));
         pinGrid=GridFor(pins,"Контрольные привязки");
@@ -193,10 +195,31 @@ public sealed class CoordinateWindow : Window
     private static void TextColumn(DataGrid grid,string header,string path,double width=92)=>grid.Columns.Add(new DataGridTextColumn {
         Header=header,Binding=new Binding(path) { UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged },Width=width });
     private static void EnumColumn<T>(DataGrid grid,string header,string path,double width=112) where T:struct,Enum
-        =>grid.Columns.Add(new DataGridComboBoxColumn { Header=header,ItemsSource=Enum.GetValues<T>(),Width=width,
-            SelectedItemBinding=new Binding(path){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged} });
+        =>grid.Columns.Add(new DataGridComboBoxColumn { Header=header,ItemsSource=Options<T>(),Width=width,
+            SelectedValuePath="Value",DisplayMemberPath="Label",
+            SelectedValueBinding=new Binding(path){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged} });
     private static void Flag(DataGrid grid,string header,string path)=>grid.Columns.Add(new DataGridCheckBoxColumn { Header=header,
         Binding=new Binding(path){UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged} });
+
+    public sealed record Option<T>(T Value,string Label);
+    private static Option<T>[] Options<T>() where T:struct,Enum=>Enum.GetValues<T>().Select(v=>new Option<T>(v,Caption(v))).ToArray();
+    private static string Caption(object enumValue)=>enumValue switch
+    {
+        SectionKind.Round=>"Круглое",SectionKind.Rectangle=>"Прямоугольное",SectionKind.Hexagon=>"Шестигранное",
+        CoordinateKind.Line=>"Прямая",CoordinateKind.Arc=>"Дуга",CoordinateKind.Fillet=>"Скругление",
+        RadiusBasis.Axis=>"Ось",RadiusBasis.Inner=>"Внутренняя",RadiusBasis.Outer=>"Наружная",
+        ArcBranch.CounterclockwiseMinor=>"Малая против часовой",ArcBranch.CounterclockwiseMajor=>"Большая против часовой",
+        ArcBranch.ClockwiseMinor=>"Малая по часовой",ArcBranch.ClockwiseMajor=>"Большая по часовой",
+        CoordinateDimension.Length=>"Длина",CoordinateDimension.Angle=>"Угол",CoordinateDimension.Scalar=>"Число",
+        CoordinateField.OriginX=>"Начальная точка X",CoordinateField.OriginY=>"Начальная точка Y",
+        CoordinateField.Heading=>"Начальная касательная",CoordinateField.SectionSize=>"Размер сечения",
+        CoordinateField.SectionHeight=>"Высота сечения",CoordinateField.SectionOrientation=>"Ориентация сечения",
+        CoordinateField.SymmetryX=>"Симметрия X",CoordinateField.SymmetryY=>"Симметрия Y",
+        CoordinateField.SymmetryHeading=>"Направление симметрии",
+        CoordinateField.EndX=>"Конец X",CoordinateField.EndY=>"Конец Y",CoordinateField.Length=>"Длина прямой",
+        CoordinateField.Radius=>"Радиус",CoordinateField.Sweep=>"Поворот",CoordinateField.PinX=>"Привязка X",
+        CoordinateField.PinY=>"Привязка Y",CoordinateField.PinHeading=>"Касательная привязки",_=>"Не поддерживается"
+    };
 
     private WrapPanel Commands<T>(ObservableCollection<T> list,DataGrid grid,Func<T> add,bool move=false) where T:class
     {
@@ -234,7 +257,7 @@ public sealed class CoordinateWindow : Window
         double Read(string k)=>Num(inputs[k].Text,k);
         double? Maybe(string k)=>Opt(inputs[k].Text,k);
         var dimension=Read("size");
-        var profile=section.SelectedItem switch {
+        var profile=section.SelectedValue switch {
             SectionKind.Round=>Section.Round(dimension),
             SectionKind.Rectangle=>Section.Rectangle(dimension,Read("height"),double.DegreesToRadians(Read("orientation"))),
             SectionKind.Hexagon=>Section.Hexagon(dimension,double.DegreesToRadians(Read("orientation"))),
@@ -261,7 +284,7 @@ public sealed class CoordinateWindow : Window
         {
             exactTemplate=t;
             draftId=Guid.NewGuid();
-            section.SelectedItem=request.Section.Kind;
+            section.SelectedValue=request.Section.Kind;
             inputs["size"].Text=ReadNum(request.Section.Size); inputs["height"].Text=ReadNum(request.Section.Height);
             inputs["orientation"].Text=ReadNum(Degrees(request.Section.OrientationRadians));
             inputs["x"].Text=ReadNum(request.Origin.X); inputs["y"].Text=ReadNum(request.Origin.Y);

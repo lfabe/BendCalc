@@ -75,6 +75,21 @@ internal static partial class Program
             Near(96, Good(SheetBend.Calculate(Bend(Sheet, c.EffectiveK)), CalculationStatus.Profiled).FlatLengthMm);
         });
 
+        Case("09-03/13-04 G6 an inexact radius sum cannot prove zero flange residual", () =>
+        {
+            var g = Sheet with { InsideRadiusMm = Math.BitIncrement(2), OutsideAMm = 4 };
+            Bad(SheetBend.Calculate(Bend(g)), "BC-013");
+            Bad(SheetBend.Calibrate(new(g, 60, true)), "BC-013");
+        });
+
+        Case("09-03/13-04 G6 near-pi subtraction cannot establish BA or effective K", () =>
+        {
+            var angle = Math.BitDecrement(Math.BitDecrement(Math.PI));
+            var g = Sheet with { TurnRad = angle, OutsideAMm = 7915751864380916d, OutsideBMm = 7915751864380936d };
+            Bad(SheetBend.Calculate(Bend(g, null, null, 15831503728761742d)), "BC-013");
+            Bad(SheetBend.Calibrate(new(g, 110, true)), "BC-013");
+        });
+
         Case("13-04 ADR-0001 G2 independent 72° sample", () =>
         {
             var geometry = new SheetGeometry(58, 84, 1.8, 2.7, Rad(72), FlangeReference.OutsideVirtualApex);
@@ -121,6 +136,45 @@ internal static partial class Program
                     "nearby interior length was clipped to K=0");
                 Require(Good(SheetBend.Calibrate(new(g, double.BitDecrement(high), true))).EffectiveK < 1,
                     "nearby interior length was clipped to K=1");
+            }
+        });
+
+        foreach (var (length, allowance) in new[] { (2e16, 8d), (19999999999999996d, 4d) })
+        {
+            Case($"13-04 G6 rounded endpoint with BA={allowance} mm cannot force a contradictory K", () =>
+            {
+                // One representable length step is 4 mm, larger than the whole K span π mm.
+                // From the input dimensions, BD=2e16−L, BA=8−BD and observed K=BA/π−1.
+                foreach (var sign in new[] { -1, 1 })
+                {
+                    var g = Sheet with { OutsideAMm = 1e16, OutsideBMm = 1e16, TurnRad = sign * Math.PI / 2 };
+                    var error = Bad(SheetBend.Calibrate(new(g, length, true)), "BC-013", "EffectiveK");
+                    Near(allowance / Math.PI - 1, error.ObservedValue!.Value, 1e-15);
+                    Require(error.Unit == "1", "raw dimensionless observation was not retained");
+                }
+            });
+        }
+
+        Case("13-04 G6 tiny turn at ordinary flange lengths loses the rounded endpoint", () =>
+        {
+            foreach (var sign in new[] { -1, 1 })
+            {
+                var g = Sheet with { OutsideAMm = 1000, OutsideBMm = 1000, TurnRad = sign * 1e-12 };
+                var error = Bad(SheetBend.Calibrate(new(g, 1999.999999999998, true)), "BC-013", "EffectiveK");
+                Near(-.023181539494544268, error.ObservedValue!.Value, 1e-15);
+            }
+        });
+
+        Case("13-04 G6 scaled endpoint match is decided in K, not by the length magnitude", () =>
+        {
+            var scale = Math.ScaleB(1, 48);
+            foreach (var degrees in new[] { 60, -60, 90, -90 })
+            foreach (var k in new[] { 0d, 1d })
+            {
+                var g = new SheetGeometry(40 * scale, 60 * scale, 2 * scale, 2 * scale, Rad(degrees),
+                    FlangeReference.OutsideVirtualApex);
+                var length = Good(SheetBend.Calculate(Bend(g, k)), CalculationStatus.Profiled).FlatLengthMm;
+                Near(k, Good(SheetBend.Calibrate(new(g, length, true))).EffectiveK, 0);
             }
         });
 

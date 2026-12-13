@@ -16,8 +16,9 @@ function Run-Checks([string]$Project) {
     if (-not (Test-Path -LiteralPath $Project -PathType Leaf)) {
         throw "Required test project missing: $Project"
     }
-    Invoke-DotNet restore $Project --locked-mode
-    Invoke-DotNet run --project $Project --configuration $Configuration --no-restore
+    Invoke-DotNet restore $Project --locked-mode '-m:1' --disable-build-servers
+    Invoke-DotNet build $Project --configuration $Configuration --no-restore '-m:1' --disable-build-servers
+    Invoke-DotNet run --project $Project --configuration $Configuration --no-build --no-restore
 }
 Push-Location -LiteralPath $repo
 try {
@@ -32,11 +33,15 @@ try {
         'tests/BendCalc.Dxf.UnitTests/BendCalc.Dxf.UnitTests.csproj',
         'tests/BendCalc.Spatial.UnitTests/BendCalc.Spatial.UnitTests.csproj',
         'tests/BendCalc.Technology.UnitTests/BendCalc.Technology.UnitTests.csproj',
-        'tests/BendCalc.Reports.Pdf.UnitTests/BendCalc.Reports.Pdf.UnitTests.csproj'
+        'tests/BendCalc.Reports.Pdf.UnitTests/BendCalc.Reports.Pdf.UnitTests.csproj',
+        'tests/BendCalc.Profiles.ViewModelTests/BendCalc.Profiles.ViewModelTests.csproj',
+        'tests/BendCalc.Sheet.ViewModelTests/BendCalc.Sheet.ViewModelTests.csproj',
+        'tests/BendCalc.Coordinates.ViewModelTests/BendCalc.Coordinates.ViewModelTests.csproj'
     )) { Run-Checks $test }
     if ($IncludeDesktop) {
         if (-not $IsWindows) { throw 'Windows is required to run the Desktop test path.' }
         Run-Checks 'tests/BendCalc.Desktop.SmokeTests/BendCalc.Desktop.SmokeTests.csproj'
+        Run-Checks 'tests/BendCalc.Advanced.SmokeTests/BendCalc.Advanced.SmokeTests.csproj'
     }
 } finally {
     Pop-Location

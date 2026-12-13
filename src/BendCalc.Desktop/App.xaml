@@ -142,7 +142,13 @@
                 <ComboBox x:Name="Picker" Visibility="Collapsed" ItemsSource="{Binding Choices}" DisplayMemberPath="Name"
                     SelectedValuePath="Key" SelectedValue="{Binding Choice, Mode=TwoWay}" Margin="0,0,0,4"
                     AutomationProperties.Name="{Binding Label}"/>
-                <DockPanel>
+                <ComboBox x:Name="OptionList" Visibility="Collapsed" ItemsSource="{Binding Options}"
+                    SelectedValuePath="Key" AutomationProperties.Name="{Binding Label}" AutomationProperties.AutomationId="{Binding Key}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate><TextBlock Text="{Binding Name}" MaxWidth="205" TextWrapping="Wrap"/></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <DockPanel x:Name="TypedField">
                     <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="7,0,0,0"
                         Text="{Binding Unit}" Style="{StaticResource Note}"/>
                     <TextBox x:Name="Entry" Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -154,6 +160,11 @@
                 <DataTrigger Binding="{Binding CanChoose}" Value="True">
                     <Setter TargetName="Picker" Property="Visibility" Value="Visible"/>
                     <Setter TargetName="Label" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HasOptions}" Value="True">
+                    <Setter TargetName="TypedField" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="OptionList" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="OptionList" Property="SelectedValue" Value="{Binding Text,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Multiline}" Value="True">
                     <Setter TargetName="Entry" Property="Height" Value="100"/>

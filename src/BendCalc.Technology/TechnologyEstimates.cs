@@ -1,5 +1,11 @@
 namespace BendCalc.Technology;
 
+public enum PublishedSheetGrade { Unspecified, Strenx700McD, Strenx700McE }
+public enum RollingDirection { Unspecified, Along, Across }
+public sealed record PublishedFinishedRadiusInput(PublishedSheetGrade Grade,RollingDirection BendLine,decimal ThicknessMm,
+    decimal TurnDegrees,decimal FinishedInsideRadiusMm,bool AsDelivered=false);
+public sealed record PublishedFinishedRadiusEstimate(decimal MinimumInsideRadiusMm,decimal ActualInsideRadiusMm,bool MeetsReference);
+
 public enum SheetFamily { MildSteel, Other }
 public enum BendProcess { AirV, Bottoming, Coining, Other }
 /// <summary>Basis for the 0.77V comparison. No automatic tangent-to-apex conversion.</summary>
@@ -28,18 +34,46 @@ public sealed record FlatHoleEstimate(decimal SignedGapMm,bool OverlapsZone);
 /// <summary>Scope-checked estimates, not a machine approval or validated tooling setting.</summary>
 public static class TechnologyEstimates
 {
-    private static readonly MethodEvidence AirEvidence=new("sheet.air.v90","1.0.0",
+    public static readonly MethodEvidence PublishedRadiusEvidence=new("sheet.radius.ssab.700mcd-e","1.0.0",
+        "SSAB Strenx 700MC D/E, Mechanical Properties, footnote 4: https://www.ssab.com/en-us/brands-and-products/strenx/product-offer/700/mc-d-e",
+        "Только поставленные SSAB Strenx 700MC D/E в исходном состоянии, 90°, вдоль или поперёк прокатки. Минимальный внутренний радиус детали, не радиус пуансона или настройка станка. Между указанными интервалами не интерполируем.");
+    public static readonly MethodEvidence AirEvidence=new("sheet.air.v90","1.0.0",
        "Bystronic: The rules of press brake tool selection; Morgan Rushworth: Tonnage calculator, PDF p.2",
        "Приближение для мягкой стали, воздушной V-гибки на 90°. Полку сравниваем от кромки до виртуальной вершины наружных плоскостей при симметричном опирании на плечи V-матрицы. Оценка не заменяет паспорт и пробные гибы.");
-    private static readonly MethodEvidence RadiusEvidence=new("sheet.radius.profile","1.0.0",
+    public static readonly MethodEvidence RadiusEvidence=new("sheet.radius.profile","1.0.0",
        "SSAB: Bending recommendations; документ явно выбранного пользовательского профиля",
        "Множители применяются только при точном совпадении марки, состояния, ориентации, инструмента, поворота и толщины.");
-    private static readonly MethodEvidence OutsideEvidence=new("sheet.hole.outside.90","1.0.0",
+    public static readonly MethodEvidence OutsideEvidence=new("sheet.hole.outside.90","1.0.0",
        "Protolabs Sheet Metal Tolerances, PDF p.5",
        "Пример правила поставщика для расстояния края отверстия до наружной базы гиба 90°, не универсальный норматив.");
-    private static readonly MethodEvidence FlatEvidence=new("sheet.hole.flat.zone","1.0.0",
+    public static readonly MethodEvidence FlatEvidence=new("sheet.hole.flat.zone","1.0.0",
        "Геометрическая модель полосы BendCalc",
        "Круглое отверстие, прямая линия гиба и симметричная полоса гиба шириной BA; не учитывает вытяжку металла.");
+
+    public static TechnologyOutcome<PublishedFinishedRadiusEstimate> PublishedFinishedRadius(PublishedFinishedRadiusInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if(input.Grade is not (PublishedSheetGrade.Strenx700McD or PublishedSheetGrade.Strenx700McE) ||
+            input.BendLine is not (RollingDirection.Along or RollingDirection.Across) ||
+            Math.Abs(input.TurnDegrees)!=90m || !input.AsDelivered)
+            return Block<PublishedFinishedRadiusEstimate>(PublishedRadiusEvidence,"BC-012","Нужно подтвердить материал, исходное состояние, направление и гиб 90°.");
+        if(!Length(input.ThicknessMm)||!Length(input.FinishedInsideRadiusMm))
+            return Block<PublishedFinishedRadiusEstimate>(PublishedRadiusEvidence,"BC-002","Укажите толщину и внутренний радиус детали в пределах точности ввода.");
+        var factor=input.ThicknessMm switch
+        {
+            >=2m and <=3m=>.8m,
+            >=3.01m and <=6m=>1.2m,
+            >=6.01m and <=10m=>1.6m,
+            _=>0m
+        };
+        if(factor==0m)
+            return Block<PublishedFinishedRadiusEstimate>(PublishedRadiusEvidence,"BC-012","Толщина вне явно указанной области; между интервалами результат не предполагается.");
+        var minimum=factor*input.ThicknessMm;
+        var meets=input.FinishedInsideRadiusMm>=minimum;
+        return new(new(minimum,input.FinishedInsideRadiusMm,meets),PublishedRadiusEvidence,meets
+            ?[new("BC-011","Выполнено сравнение внутреннего радиуса. Пригодность оборудования не проверена.")]
+            :[new("BC-012","Внутренний радиус детали меньше опубликованного минимума для этих условий.")]);
+    }
 
     public static TechnologyOutcome<AirBendEstimate> AirBend(AirBendInput input)
     {

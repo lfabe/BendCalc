@@ -1,0 +1,198 @@
+<UserControl x:Class="BendCalc.Desktop.TubeView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="clr-namespace:BendCalc.Desktop" TextElement.FontWeight="Normal">
+    <UserControl.Resources>
+        <Style TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="CanUserSortColumns" Value="False"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="EnableRowVirtualization" Value="True"/>
+            <Setter Property="RowHeight" Value="34"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Stroke}"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="AlternatingRowBackground" Value="#F4F8FB"/>
+        </Style>
+        <Style x:Key="Number" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="MaxLength" Value="64"/><Setter Property="Margin" Value="2"/>
+            <Setter Property="MinHeight" Value="28"/><Setter Property="Padding" Value="5,3"/>
+            <EventSetter Event="GotKeyboardFocus" Handler="InputFocus"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel Margin="9,5">
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+            <Button Content="Свои данные" Click="ClearInput" ToolTip="Очистить только расчёт пространственной трубы"/>
+            <Button Content="Пример" Click="ShowExample" ToolTip="Два гиба с поворотом плоскости"/>
+            <Button Content="Карта CSV…" Click="SaveCsv" IsEnabled="{Binding Valid}"/>
+            <Button Content="Карта XLSX…" Click="SaveBook" IsEnabled="{Binding Valid}"/>
+            <Button Content="Расчётный лист…" Click="Sheet" ToolTip="Печать в HTML или PDF · Ctrl+P"/>
+            <Button Content="О методе" Click="Guide" ToolTip="Ограничения пространственного расчёта · F1"/>
+        </WrapPanel>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="0.8*" MinWidth="293" MaxWidth="610"/>
+                <ColumnDefinition Width="5"/><ColumnDefinition Width="1.25*" MinWidth="275"/></Grid.ColumnDefinitions>
+            <TabControl Margin="0,0,5,0" x:Name="InputTabs">
+                <TabItem Header="Участки" x:Name="Segments">
+                    <DockPanel TextElement.FontWeight="Normal" Margin="7,4">
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding SectionNote}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Note}" Margin="0,4,0,5"
+                            Text="L или R по оси, мм. α — поворот касательной. β — разворот плоскости вокруг входной касательной до гиба."/>
+                        <WrapPanel DockPanel.Dock="Top">
+                            <Button Content="+ Прямая" Click="AddLine" IsEnabled="{Binding CanAdd}" ToolTip="Вставить после выбранного участка"/>
+                            <Button Content="+ Гиб" Click="AddBend" IsEnabled="{Binding CanAdd}" ToolTip="Вставить после выбранного участка"/>
+                            <Button Content="Копия" Click="Clone" IsEnabled="{Binding CanAdd}"/>
+                            <Button Content="↑" Click="GoUp" AutomationProperties.Name="Поднять участок"/>
+                            <Button Content="↓" Click="GoDown" AutomationProperties.Name="Опустить участок"/>
+                            <Button Content="Убрать" Click="Delete"/>
+                        </WrapPanel>
+                        <DataGrid x:Name="Links" ItemsSource="{Binding Rows}" Margin="0,5,0,0" AutomationProperties.Name="Звенья пространственной оси"
+                            SelectionChanged="InputSelected">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="ID" Binding="{Binding Id}" MinWidth="40"/>
+                                <DataGridTextColumn Header="Вид" Binding="{Binding Kind}" MinWidth="65"/>
+                                <DataGridTemplateColumn Header="L / R, мм" Width="1.2*" MinWidth="74">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBox Style="{StaticResource Number}" Text="{Binding Size, UpdateSourceTrigger=PropertyChanged}"
+                                                AutomationProperties.Name="{Binding SizeLabel}" ToolTip="{Binding SizeLabel}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="α, °" Width="1*" MinWidth="57">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBox Style="{StaticResource Number}" Text="{Binding Turn, UpdateSourceTrigger=PropertyChanged}"
+                                                Visibility="{Binding IsArc,Converter={StaticResource Visibility}}"
+                                                AutomationProperties.Name="{Binding TurnLabel}" ToolTip="{Binding TurnLabel}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="β, °" Width="1*" MinWidth="57">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBox Style="{StaticResource Number}" Text="{Binding Roll, UpdateSourceTrigger=PropertyChanged}"
+                                                Visibility="{Binding IsArc,Converter={StaticResource Visibility}}"
+                                                AutomationProperties.Name="{Binding RollLabel}" ToolTip="{Binding RollLabel}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </TabItem>
+                <TabItem Header="Сечение">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="11,7" TextElement.FontWeight="Normal">
+                            <ComboBox ItemsSource="{Binding Shapes}" SelectedValue="{Binding Shape}" SelectedValuePath="Key"
+                                DisplayMemberPath="Name" AutomationProperties.Name="Сечение трубы"/>
+                            <ItemsControl ItemsSource="{Binding SectionFields}" ItemTemplate="{StaticResource Input}"/>
+                            <TextBlock Text="{Binding OrientationText}" Style="{StaticResource Note}" Margin="0,10"/>
+                            <TextBlock Text="Деформации, овальность и пружинение оцениваются отдельно в «Расчётных методиках». Эти оценки не меняют длину оси."
+                                Style="{StaticResource Note}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Система">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="11,7" TextElement.FontWeight="Normal">
+                            <TextBlock Text="Правая система координат. Касательная и нормаль начальной плоскости — ненулевые перпендикулярные векторы."
+                                Style="{StaticResource Note}" Margin="0,3,0,5"/>
+                            <ItemsControl ItemsSource="{Binding FrameFields}" ItemTemplate="{StaticResource Input}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Торцы">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="11,7" TextElement.FontWeight="Normal">
+                            <CheckBox Content="Применить торцевые припуски" IsChecked="{Binding UseEnds}"/>
+                            <TextBlock Text="Прибавление — со знаком плюс, снятие — минус. Если припуск есть только на одном торце, на другом укажите 0. Размеры оси не изменятся."
+                                Style="{StaticResource Note}" Margin="0,3,0,5"/>
+                            <ItemsControl ItemsSource="{Binding EndFields}" ItemTemplate="{StaticResource Input}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Масса">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="11,7" TextElement.FontWeight="Normal">
+                            <ComboBox ItemsSource="{Binding MassOptions}" SelectedValue="{Binding MassKey}" SelectedValuePath="Key"
+                                DisplayMemberPath="Name" AutomationProperties.Name="Источник массы"/>
+                            <TextBlock Text="Ввод пользователя, не справочные данные. Для профиля с радиусами нужны площадь по документу или погонная масса именно этого сечения."
+                                Style="{StaticResource Note}" Margin="0,7"/>
+                            <ItemsControl ItemsSource="{Binding MaterialFields}" ItemTemplate="{StaticResource Input}"/>
+                            <Button Content="Подтвердить применение…" Click="ApplyMaterial" IsEnabled="{Binding CanConfirm}"
+                                Visibility="{Binding NeedConfirmation,Converter={StaticResource Visibility}}" Style="{StaticResource Primary}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+            </TabControl>
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{StaticResource Stroke}"
+                ResizeDirection="Columns" AutomationProperties.Name="Ширина редактора трубы"/>
+            <Grid Grid.Column="2" Margin="8,0,0,0">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="3*" MinHeight="94"/>
+                    <RowDefinition Height="4"/><RowDefinition Height="2*" MinHeight="78"/></Grid.RowDefinitions>
+                <StackPanel Margin="4,0,0,6" AutomationProperties.LiveSetting="Polite">
+                    <DockPanel>
+                        <TextBlock Text="{Binding Axis}" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" FontSize="21"
+                            FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="5,0"/>
+                        <TextBlock Text="Длина оси" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding EndPoint}" Style="{StaticResource Note}"/>
+                </StackPanel>
+                <ui:OrbitView Grid.Row="1" x:Name="Orbit" Scene="{Binding Scene}" Visibility="{Binding Valid, Converter={StaticResource Visibility}}"/>
+                <ListBox Grid.Row="1" Visibility="{Binding Invalid, Converter={StaticResource Visibility}}" ItemsSource="{Binding Notices}"
+                    ItemTemplate="{StaticResource Issue}" AutomationProperties.Name="Исправьте параметры трубы"/>
+                <GridSplitter Grid.Row="2" HorizontalAlignment="Stretch" Background="{StaticResource Stroke}" ResizeDirection="Rows"
+                    AutomationProperties.Name="Высота области карты"/>
+                <TabControl Grid.Row="3" Margin="0,4,0,0" x:Name="Outputs">
+                    <TabItem Header="Карта гибки" x:Name="BendMap">
+                        <DockPanel TextElement.FontWeight="Normal" Margin="5">
+                            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Note}" Text="Расчётная карта, не управляющая программа. Тройки: X; Y; Z."/>
+                            <DataGrid x:Name="Map" ItemsSource="{Binding Map}" SelectionChanged="MapSelected" AutomationProperties.Name="Карта гибки">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="№" Binding="{Binding Number}" MinWidth="36"/>
+                                    <DataGridTextColumn Header="ID" Binding="{Binding Id}" MinWidth="44"/>
+                                    <DataGridTextColumn Header="Участок" Binding="{Binding Kind}" MinWidth="75"/>
+                                    <DataGridTextColumn Header="L, мм" Binding="{Binding Length}" MinWidth="87"/>
+                                    <DataGridTextColumn Header="R, мм" Binding="{Binding Radius}" MinWidth="61"/>
+                                    <DataGridTextColumn Header="α" Binding="{Binding Turn}" MinWidth="50"/>
+                                    <DataGridTextColumn Header="β" Binding="{Binding Roll}" MinWidth="50"/>
+                                    <DataGridTextColumn Header="Начало, мм" Binding="{Binding From}" MinWidth="110"/>
+                                    <DataGridTextColumn Header="Конец, мм" Binding="{Binding To}" MinWidth="110"/>
+                                    <DataGridTextColumn Header="Центр, мм" Binding="{Binding Center}" MinWidth="110"/>
+                                    <DataGridTextColumn Header="Касательная до" Binding="{Binding Entry}" MinWidth="130"/>
+                                    <DataGridTextColumn Header="Касательная после" Binding="{Binding Exit}" MinWidth="143"/>
+                                    <DataGridTextColumn Header="Нормаль" Binding="{Binding Normal}" MinWidth="98"/>
+                                    <DataGridTextColumn Header="Расчёт звена" Binding="{Binding Formula}" MinWidth="160"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem Header="Длина и масса">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="10,3" TextElement.FontWeight="Normal">
+                                <TextBlock Text="{Binding Equation}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                <TextBlock TextWrapping="Wrap"><Run Text="Ось: "/><Run Text="{Binding Axis,Mode=OneWay}"/>
+                                    <Run Text=" · Торцы: "/><Run Text="{Binding EndTotal,Mode=OneWay}"/></TextBlock>
+                                <TextBlock TextWrapping="Wrap"><Run Text="Длина с припусками (оценка): "/><Run Text="{Binding WithEnds,Mode=OneWay}"/></TextBlock>
+                                <TextBlock TextWrapping="Wrap"><Run Text="Площадь: "/><Run Text="{Binding Area,Mode=OneWay}"/></TextBlock>
+                                <TextBlock TextWrapping="Wrap"><Run Text="Масса детали: "/><Run Text="{Binding ProductMass,Mode=OneWay}"/>
+                                    <Run Text=" · С припусками: "/><Run Text="{Binding BlankMass,Mode=OneWay}"/></TextBlock>
+                                <TextBlock Text="{Binding Guidance}" Style="{StaticResource Note}" Margin="0,7"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+                    <TabItem Header="{Binding IssueTitle}">
+                        <ListBox ItemsSource="{Binding Notices}" ItemTemplate="{StaticResource Issue}" AutomationProperties.Name="Ограничения пространственной цепочки"/>
+                    </TabItem>
+                </TabControl>
+            </Grid>
+        </Grid>
+    </DockPanel>
+</UserControl>

@@ -12,7 +12,7 @@ public static class PdfReport
     public static byte[] Render(CalculationReport report)
     {
         ArgumentNullException.ThrowIfNull(report);
-        ArgumentException.ThrowIfNullOrWhiteSpace(report.Status);
+        report.EnsureValid();
         lock (Gate)
         {
             ReportFonts.Register();

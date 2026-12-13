@@ -60,6 +60,10 @@ public partial class MainWindow : Window
                 ReportWindow.OpenFor(this, workspace, false); break;
             case Key.P when Modes.SelectedItem == BatchTab && workspace.Batch.HasSelection:
                 ReportWindow.OpenFor(this, workspace, true); break;
+            case Key.P when Modes.SelectedItem == SpatialTab:
+                ReportWindow.OpenFor(this, workspace.Spatial.Sheet); break;
+            case Key.P when Modes.SelectedItem == ToolsTab:
+                ReportWindow.OpenFor(this, workspace.MethodSheet); break;
             case Key.N: NewProject(); break;
             case Key.O: OpenProject(false); break;
             case Key.S: SaveProject(false); break;
@@ -91,7 +95,32 @@ public partial class MainWindow : Window
     private void ZoomInClick(object sender, RoutedEventArgs e) => Diagram.Zoom(1.2);
     private void ZoomOutClick(object sender, RoutedEventArgs e) => Diagram.Zoom(1 / 1.2);
     private void FitClick(object sender, RoutedEventArgs e) => Diagram.Fit();
+    private void MethodReport(object sender, RoutedEventArgs e) => ReportWindow.OpenFor(this, workspace.MethodSheet);
+    private void CoordinatesClick(object sender, RoutedEventArgs e)
+    {
+        try { new Coordinates.CoordinateWindow { Owner = this }.ShowDialog(); }
+        catch (Exception failure) when (BatchImportWindow.IsFileProblem(failure))
+        { MessageBox.Show(this, failure.Message, "Координаты и шаблоны", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+    private void StripClick(object sender, RoutedEventArgs e)
+    {
+        try { new Sheet.SheetWindow { Owner = this }.ShowDialog(); }
+        catch (Exception failure) when (BatchImportWindow.IsFileProblem(failure))
+        { MessageBox.Show(this, failure.Message, "Листовая развёртка", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+    private void ProfilesClick(object sender, RoutedEventArgs e)
+    {
+        try { new Profiles.ProfileWindow { Owner = this }.ShowDialog(); }
+        catch (Exception failure) when (BatchImportWindow.IsFileProblem(failure))
+        { MessageBox.Show(this, failure.Message, "Профили", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
     private void MethodHelp(object sender, RoutedEventArgs e) => ShowHelp(workspace.ActiveMethod.Id);
+    private void ChangeMethod(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        MethodEditor.ScrollToTop();
+        MethodReading.ScrollToTop();
+    }
     private void OwnMethod(object sender, RoutedEventArgs e)
     {
         if (Ask("Очистить ввод этой методики и перейти к собственным данным?"))
@@ -109,7 +138,8 @@ public partial class MainWindow : Window
 
     private void ShowHelp(string? query = null)
     {
-        query ??= Modes.SelectedItem == BatchTab ? "Исполнения" : Modes.SelectedItem == CutTab ? "Раскрой" :
+        query ??= Modes.SelectedItem == SpatialTab ? "Труба 3D" :
+            Modes.SelectedItem == BatchTab ? "Исполнения" : Modes.SelectedItem == CutTab ? "Раскрой" :
             Modes.SelectedItem == BlankTab ? "Заготовка и масса" : Modes.SelectedItem == ToolsTab
             ? workspace.Evaluation.Diagnostics.FirstOrDefault()?.Code ?? workspace.ActiveMethod.Id
             : workspace.Drawing.Diagnostics.FirstOrDefault()?.Code ?? "";

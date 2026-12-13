@@ -51,12 +51,12 @@ internal sealed class ReportLayout(PdfDocument document, CalculationReport repor
         Table(1, "Деталь", [new("Обозначение", identity.Designation), new("Наименование", identity.PartName),
             new("Исполнение", identity.Variant)]);
         if (report.Sketch is { } sketch) Sketch(sketch);
-        else Table(2, "Эскиз", [], "Для этого состояния расчёта эскиз недоступен.");
+        else Table(2,"Эскиз",[],report.SketchUnavailableNote??"Для этого состояния расчёта эскиз недоступен.");
         Table(3, "Исходные параметры и размерные базы", report.Inputs);
         Table(4, "Методика", [new("Название", report.Method.Name), new("Версия", report.Method.Version),
             new("Источник", report.Method.Source), new("Применимость", report.Method.Applicability)]);
         Table(5, "Формулы и состав расчёта", report.Breakdown);
-        Table(6, "Длины, поправки и припуски", report.Results);
+        Table(6,report.ResultsTitle??"Длины, поправки и припуски",report.Results);
         Table(7, "Масса и плотность", report.Mass, "Данные о массе и плотности не представлены.");
         Table(8, "Диагностика и допущения", report.Diagnostics, "Сообщений и допущений нет.");
         Table(9, "Реквизиты расчёта", [new("Дата", _date), new("Версия BendCalc", report.AppVersion),
@@ -116,13 +116,16 @@ internal sealed class ReportLayout(PdfDocument document, CalculationReport repor
     private void Sketch(ReportSketch sketch)
     {
         const double height = 213;
-        if (_cursor + HeadingHeight + height + 25 > _bottom) NewPage();
+        var caption=_text.Wrap(G,_text.Field(sketch.ProjectionNote ??
+            "Размеры в мм. Схема не в масштабе. Значения и размерные базы приведены ниже."),Paper.Small,_width);
+        if(caption.Count>6) throw new ArgumentException("Подпись к эскизу занимает более шести строк.");
+        var captionHeight=12+11*caption.Count;
+        if (_cursor + HeadingHeight + height + captionHeight > _bottom) NewPage();
         Section(2, "Эскиз");
         var legend = SketchRenderer.Draw(G, _text, sketch, new(Margin, _cursor, _width, height));
         _cursor += height;
-        _text.Draw(G, "Размеры в мм. Схема не в масштабе. Значения и размерные базы приведены ниже.",
-            Paper.Small, Paper.Secondary, Margin, _cursor + 12);
-        _cursor += 23;
+        for(var i=0;i<caption.Count;i++) _text.Draw(G,caption[i],Paper.Small,Paper.Secondary,Margin,_cursor+12+11*i);
+        _cursor += captionHeight;
         if (legend.Count > 0) Table(2, "Обозначения на эскизе", legend);
     }
 

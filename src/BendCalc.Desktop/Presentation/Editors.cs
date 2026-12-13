@@ -17,7 +17,7 @@ public sealed record Choice(string Key, string Name);
 public sealed class Field(
     string key, string title, string unit, Func<string> get, Action<string> set,
     IReadOnlyList<Choice>? choices = null, Action<string>? select = null, int limit = 64,
-    bool multiline = false) : Observable
+    bool multiline = false, IReadOnlyList<Choice>? options = null) : Observable
 {
     public string Key => key;
     internal void Refresh() => Changed(nameof(Text));
@@ -38,6 +38,9 @@ public sealed class Field(
     }
     public IReadOnlyList<Choice> Choices { get; } = choices ?? [];
     public bool CanChoose => Choices.Count > 1;
+    // Alias picker changes the field key. A closed option list changes only its value.
+    public IReadOnlyList<Choice> Options { get; } = options ?? [];
+    public bool HasOptions => Options.Count > 0;
     public string Choice
     {
         get => Key;

@@ -34,13 +34,15 @@ public sealed record ProfileRevision(Guid Id, int Version, ProfileDraft Draft, s
 /// <summary>Immutable, version-addressed profile records. No status is promoted from calculations.</summary>
 public sealed class ProfileArchive
 {
+    public const int MaxTrials = 8_000;
     private const int MaxVersion = 100_000;
     private readonly string _directory;
     private readonly ProjectStore _store = new();
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        RespectRequiredConstructorParameters = true
     };
 
     public ProfileArchive(string directory)
@@ -59,17 +61,26 @@ public sealed class ProfileArchive
         return SaveNew(path, id, 1, clean);
     }
 
-    public ProfileRevision Append(Guid id, int expectedVersion, ProfileDraft draft, bool reaffirmEvidence = false)
+    public ProfileRevision Append(Guid id, int expectedVersion, string expectedFingerprint, ProfileDraft draft, bool reaffirmEvidence = false)
     {
         if (expectedVersion < 1 || expectedVersion >= MaxVersion) throw new ArgumentOutOfRangeException(nameof(expectedVersion));
         var clean = Validate(draft);
-        var prior = Open(id, expectedVersion);
+        var prior = OpenPinned(id, expectedVersion, expectedFingerprint);
         if (Confirmed(clean.Evidence) && !reaffirmEvidence)
             throw new ArgumentException("Для новой версии необходимо отдельно подтвердить статус либо сохранить пользовательский черновик.");
         if (Versions(id).LastOrDefault() != expectedVersion)
             throw new ProjectConflictException("Появилась новая версия профиля. Откройте её перед изменениями.");
         // Competing writes based on the same version target the same filename; ProjectStore rejects overwrite.
         return SaveNew(FileFor(id, expectedVersion+1), prior.Id, expectedVersion+1, clean);
+    }
+
+    public ProfileRevision OpenPinned(Guid id, int version, string expectedFingerprint)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedFingerprint);
+        var record=Open(id,version);
+        if(!StringComparer.Ordinal.Equals(record.Fingerprint,expectedFingerprint))
+            throw new ProjectConflictException("Запись этой версии изменилась после открытия. Сверьте данные и источник ещё раз.");
+        return record;
     }
 
     public ProfileRevision Open(Guid id, int version)
@@ -134,10 +145,6 @@ public sealed class ProfileArchive
         profile.Draft.Scope == requested && StringComparer.Ordinal.Equals(profile.Draft.MethodId,methodId) &&
         StringComparer.Ordinal.Equals(profile.Draft.MethodVersion,methodVersion);
 
-    public bool CanApplyAt(ProfileRevision profile, ProfileScope requested, string methodId, string methodVersion,
-                           decimal turnDegrees, decimal thicknessMm) =>
-        CanApply(profile,requested,methodId,methodVersion) && profile.Draft.Window?.Contains(Math.Abs(turnDegrees),thicknessMm) == true;
-
     private ProfileRevision SaveNew(string path,Guid id,int version, ProfileDraft clean)
     {
         var saved = _store.Create(path,id,JsonSerializer.SerializeToElement(new StoredProfile(version,clean),Json));
@@ -161,7 +168,7 @@ public sealed class ProfileArchive
         Required(draft.Scope.Orientation,"ориентация"); Required(draft.Source,"источник");
         if (draft.RecordedOn == default || !Enum.IsDefined(draft.Evidence) || !Enum.IsDefined(draft.Interpolation) ||
             draft.PunchRadiusMm is <0 or >1_000_000m || draft.DieOpeningMm is <=0 or >1_000_000m ||
-            draft.Parameters.Count > 128 || draft.Trials.Count > 10_000 || draft.Parameters.Count + draft.Trials.Count == 0)
+            draft.Parameters.Count > 128 || draft.Trials.Count > MaxTrials || draft.Parameters.Count + draft.Trials.Count == 0)
             throw new ArgumentException("Неполная запись профиля.");
         Optional(draft.Author,"автор"); Optional(draft.ApprovalReference,"основание статуса");
         if (Confirmed(draft.Evidence))

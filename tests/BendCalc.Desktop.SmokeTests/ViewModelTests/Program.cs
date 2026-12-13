@@ -33,6 +33,9 @@ internal static partial class Program
         BatchChecks();
         ReportChecks();
         DxfChecks();
+        WindingChecks();
+        SpatialChecks();
+        TechnologyChecks();
         CutChecks().GetAwaiter().GetResult();
         Console.WriteLine($"PASS Desktop presentation: {count} checks");
     }
