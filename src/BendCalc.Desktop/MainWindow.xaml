@@ -34,7 +34,7 @@
             </DockPanel>
         </Border>
         <TabControl x:Name="Modes" Margin="9,8,9,0">
-            <TabItem Header="Геометрия">
+            <TabItem x:Name="GeometryTab" Header="Геометрия">
                 <Grid TextElement.FontWeight="Normal">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="CatalogColumn" Width="218"/>
@@ -72,6 +72,9 @@
                         <Border Padding="14,10,14,8">
                             <StackPanel>
                                 <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="DXF…" MinHeight="24" Padding="8,2" Margin="8,0,0,0"
+                                        ToolTip="Выбрать цепочку из DXF или экспортировать деталь" Click="DxfClick"/>
+                                    <Button DockPanel.Dock="Right" Content="Лист…" MinHeight="24" Padding="8,2" Margin="8,0,0,0" Click="ReportPart" ToolTip="Расчётный лист текущей детали · Ctrl+P"/>
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding FormVersion}" Margin="10,3,0,0" Style="{StaticResource Note}"/>
                                     <TextBlock Text="{Binding FormName}" FontSize="18" FontWeight="SemiBold"
                                         TextTrimming="CharacterEllipsis" ToolTip="{Binding FormName}"/>
@@ -173,14 +176,24 @@
                                         ToolTip="Перенести текущую форму в отдельные редактируемые звенья"/>
                                 </StackPanel>
                                 <StackPanel Visibility="{Binding IsChain, Converter={StaticResource Visibility}}">
+                                    <Border Background="#EAF5F4" Padding="8" CornerRadius="5" Visibility="{Binding HasDxf,Converter={StaticResource Visibility}}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding DxfSummary}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                                            <Button Content="Сверка источника…" HorizontalAlignment="Left" Click="DxfCheck"/>
+                                        </StackPanel>
+                                    </Border>
                                     <TextBlock Text="Цепочка звеньев" Style="{StaticResource Heading}"/>
                                     <CheckBox Content="Замкнутая форма" IsChecked="{Binding Closed}"/>
                                     <WrapPanel>
                                         <Button Content="+ Прямая" Click="AddLine" IsEnabled="{Binding CanAdd}"/>
                                         <Button Content="+ Дуга" Click="AddArc" IsEnabled="{Binding CanAdd}"/>
                                     </WrapPanel>
-                                    <ItemsControl ItemsSource="{Binding Links}">
-                                        <ItemsControl.ItemTemplate>
+                                    <ListBox x:Name="ChainList" ItemsSource="{Binding Links}" MaxHeight="590"
+                                        AutomationProperties.Name="Редактирование цепочки"
+                                        ScrollViewer.CanContentScroll="True" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                        VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                        VirtualizingPanel.ScrollUnit="Pixel">
+                                        <ListBox.ItemTemplate>
                                             <DataTemplate>
                                                 <Border BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="5" Margin="0,6,0,0" Padding="8">
                                                     <StackPanel>
@@ -204,8 +217,8 @@
                                                     </StackPanel>
                                                 </Border>
                                             </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
                                 </StackPanel>
                                 <Border Style="{StaticResource Line}"/>
                                 <TextBlock Text="Сечение" Style="{StaticResource Heading}"/>
@@ -224,7 +237,13 @@
                     </Border>
                 </Grid>
             </TabItem>
-            <TabItem Header="Расчётные методики">
+            <TabItem x:Name="BlankTab" Header="Заготовка и масса">
+                <ui:BlankView x:Name="BlankPanel"/>
+            </TabItem>
+            <TabItem x:Name="BatchTab" Header="Исполнения">
+                <ui:BatchPane/>
+            </TabItem>
+            <TabItem x:Name="ToolsTab" Header="Расчётные методики">
                 <Grid TextElement.FontWeight="Normal">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="0.95*" MinWidth="265"/><ColumnDefinition Width="1.45*"/></Grid.ColumnDefinitions>
                     <Border BorderThickness="0,0,1,0" BorderBrush="{StaticResource Stroke}">
@@ -292,7 +311,7 @@
                     </ScrollViewer>
                 </Grid>
             </TabItem>
-            <TabItem Header="Раскрой">
+            <TabItem x:Name="CutTab" Header="Раскрой">
                 <ui:CuttingView DataContext="{Binding Cutting}"/>
             </TabItem>
         </TabControl>

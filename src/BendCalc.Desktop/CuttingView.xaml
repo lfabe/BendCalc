@@ -102,6 +102,14 @@
                                 Binding="{Binding Length,UpdateSourceTrigger=PropertyChanged}"/>
                             <DataGridTextColumn Header="Кол-во" Width="90" EditingElementStyle="{StaticResource CellNumber}"
                                 Binding="{Binding Quantity,UpdateSourceTrigger=PropertyChanged}"/>
+                            <DataGridTextColumn Header="Источник длины" Width="164" IsReadOnly="True" Binding="{Binding Source,Mode=OneWay}">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                        <Setter Property="ToolTip" Value="{Binding Source}"/>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
                             <DataGridTemplateColumn Header="Полная" Width="86">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate><CheckBox HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0"

@@ -33,6 +33,7 @@ public sealed class CuttingWorkspace : Observable
     public bool CanRun => !IsRunning;
     public bool CanAddStock => Stock.Count < CuttingStockSolver.MaxRows;
     public bool CanAddDemand => Demands.Count < CuttingStockSolver.MaxRows;
+    public bool IsExample => draft.IsExample;
     public bool HasData => draft != CutDraft.Empty;
     public string Origin => draft.IsExample ? "Учебный набор CUT-2, не производственный заказ." :
         "Полные длины заготовок указываются явно. Частичные длины в расчёт не входят.";
@@ -68,6 +69,12 @@ public sealed class CuttingWorkspace : Observable
     }
     internal static string Format(decimal value) => value.ToString("0.############################", Numbers.Russian);
 
+    internal bool Import(CutInput item)
+    {
+        if (!CanAddDemand || IsExample || item.Origin is null || CutParser.Exact(item.Length) == null) return false;
+        Edit(draft with { Demands = draft.Demands.Add(item) }, true);
+        return true;
+    }
     public void AddDemand()
     {
         if (CanAddDemand) Edit(draft with

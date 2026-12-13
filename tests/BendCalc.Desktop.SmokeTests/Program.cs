@@ -23,9 +23,11 @@ internal static class Program
         source.Listeners.Add(listener);
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.InitializeComponent();
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var main = new MainWindow { ShowActivated = false, ShowInTaskbar = false };
         main.Show();
         Pump(main);
+        Check(app.Windows.Count == 1 && ReferenceEquals(app.MainWindow, main), "Unexpected secondary startup window");
         var workspace = (Workspace)main.DataContext;
         var sketch = (Sketch)main.FindName("Diagram");
         Check(sketch.IsLoaded && sketch.ActualWidth > 120 && sketch.ActualHeight > 90, "Sketch is hidden");
@@ -77,9 +79,11 @@ internal static class Program
         workspace.EditAsChain();
         Pump(main);
         Check(workspace.IsChain && workspace.Links.Count == 5, "Chain conversion failed");
+        Check(main.FindName("ChainList") is ListBox { Items.Count: 5 } list && VirtualizingPanel.GetIsVirtualizing(list),
+            "Long imported chain does not have a bounded editor");
         Capture(main, "chain");
         var tabs = (TabControl)main.FindName("Modes");
-        tabs.SelectedIndex = 1;
+        tabs.SelectedItem = main.FindName("ToolsTab");
         Pump(main);
         foreach (var tool in workspace.Methods)
         {
@@ -89,7 +93,7 @@ internal static class Program
             Check(workspace.Evaluation.Values.Count > 0, "Method did not show example: " + tool.Id);
         }
         Capture(main, "methods");
-        tabs.SelectedIndex = 2;
+        tabs.SelectedItem = main.FindName("CutTab");
         workspace.Cutting.LoadExample();
         Pump(main);
         var cut = workspace.Cutting.CalculateAsync();
@@ -101,6 +105,87 @@ internal static class Program
         Check(workspace.Cutting.Bars.Count == 1, "No cutting plan");
         Check(Children<DataGrid>(main).Any(g => g.Items.Count == 2), "Cutting table bindings failed");
         Capture(main, "cutting");
+        tabs.SelectedItem = main.FindName("BlankTab");
+        workspace.Blank.MaterialKey = "aurubis.cu-etp";
+        Pump(main);
+        Check(workspace.Blank.Result?.BlankMassKg > 0, "Density-driven mass missing");
+        Capture(main, "blank");
+        var report = new ReportWindow(workspace, false) { ShowInTaskbar = false, ShowActivated = false };
+        report.Show(); Pump(report);
+        Check(Children<TextBlock>(report).Any(t => t.Text.Contains("Геометрическая оценка")), "Report has no visible status");
+        Check(Children<TextBox>(report).Count(t => !t.IsReadOnly) == 5, "Single report has no editable identity block");
+        Capture(report, "report");
+        report.Close();
+        var dxfFixture = Directory.CreateTempSubdirectory("BendCalcTest-");
+        try
+        {
+            var dxfName = Path.Combine(dxfFixture.FullName, "Скоба.dxf");
+            workspace.ExportDxf(dxfName, false, false);
+            var dx = new DxfWindow(workspace) { ShowInTaskbar = false, ShowActivated = false };
+            dx.Show(); Pump(dx);
+            var exchange = (DxfWorkspace)dx.DataContext;
+            exchange.Open(dxfName);
+            Pump(dx);
+            Check(Children<DataGrid>(dx).Any(g => g.Items.Count == 5), "DXF inventory not bound");
+            exchange.AddLayer("AXIS"); exchange.PathKey = "Axis";
+            ((Button)dx.FindName("PreviewPath")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump(dx);
+            Check(exchange.CanConfirm && Children<DxfTraceSketch>(dx).Any(d => d.Rows.Count == 5 && d.IsVisible),
+                "DXF direction preview missing");
+            Capture(dx, "dxf");
+            exchange.Reverse = true;
+            Pump(dx);
+            Check(!((Button)dx.FindName("ConfirmPath")).IsEnabled && Children<DxfTraceSketch>(dx).All(d => d.Rows.Count == 0),
+                "DXF preview survived a selection change");
+            dx.Close();
+        }
+        finally { dxfFixture.Delete(true); }
+        workspace.NewDocument();
+        workspace.Batch.Range("H", "40", "5", "3");
+        tabs.SelectedItem = main.FindName("BatchTab");
+        Pump(main);
+        Check(Children<DataGrid>(main).Any(g => g.Items.Count == 3), "Batch grid not visible");
+        Check(Children<Sketch>(main).Any(s => s.Drawing?.Model != null), "Missing selected row drawing");
+        Capture(main, "batch");
+        var rowReport = new ReportWindow(workspace, true) { ShowInTaskbar = false, ShowActivated = false };
+        rowReport.Show(); Pump(rowReport);
+        Check(Children<TextBox>(rowReport).Count(t => t.IsReadOnly) == 3, "Row report can silently replace its identity");
+        rowReport.Close();
+        var table = Children<DataGrid>(main).Single(g => g.Items.Count == 3);
+        var row = workspace.Batch.Rows[1];
+        table.SelectedItem = row;
+        Pump(main);
+        Check(ReferenceEquals(workspace.Batch.Selected, row), "Grid selection did not select calculation");
+        var height = table.Columns.Single(c => c.Header?.ToString() == "H, мм");
+        table.ScrollIntoView(row, height);
+        table.CurrentCell = new DataGridCellInfo(row, height);
+        Pump(main);
+        Check(table.BeginEdit(), "Could not edit row H");
+        Pump(main);
+        var value = (TextBox)height.GetCellContent(row);
+        value.SetCurrentValue(TextBox.TextProperty, "H / 0");
+        Pump(main);
+        Check(!row.IsValid && Children<Sketch>(main).All(s => s.Drawing?.Model == null), "Bad row retained another sketch");
+        value.SetCurrentValue(TextBox.TextProperty, "5 cm");
+        table.CommitEdit(DataGridEditingUnit.Cell, true);
+        table.CommitEdit(DataGridEditingUnit.Row, true);
+        Pump(main);
+        Check(row.IsValid && row.Resolved["H"] == 50 && row.Raw("H") == "5 cm", "Unit expression in grid failed");
+        var mapping = new BatchImportWindow(workspace.Batch, "B\tH\r\n90\t60") { ShowInTaskbar = false, ShowActivated = false };
+        mapping.Show(); Pump(mapping);
+        Check(mapping.Preview?.Valid == true && mapping.Preview.Count == 1, "Mapping did not initialize");
+        Check(Children<ComboBox>(mapping).Count(c => c.DataContext is ColumnMap) == 2, "Missing mapping controls");
+        Capture(mapping, "mapping");
+        mapping.Close();
+        Check(workspace.Batch.Rows.Count == 3, "Cancelled mapping modified project");
+        workspace.SelectForm("GEO-T02");
+        workspace.BeginBatch();
+        Pump(main);
+        Check(table.Items.Count == 1 && table.Columns.Any(c => c.Header?.ToString() == "alpha, °"),
+            "Dynamic fields did not follow template");
+        workspace.Undo(); Pump(main);
+        Check(table.Items.Count == 3 && table.Columns.All(c => c.Header?.ToString() != "alpha, °"),
+            "Undo did not restore table columns");
         var help = new HelpWindow("BC-005") { ShowInTaskbar = false, ShowActivated = false };
         help.Show();
         Pump(help);

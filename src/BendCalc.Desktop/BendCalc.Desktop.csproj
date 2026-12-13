@@ -14,8 +14,11 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../BendCalc.Geometry/BendCalc.Geometry.csproj" />
+    <ProjectReference Include="../BendCalc.Dxf/BendCalc.Dxf.csproj" />
+    <ProjectReference Include="../BendCalc.Application/BendCalc.Application.csproj" />
     <ProjectReference Include="../BendCalc.Optimization/BendCalc.Optimization.csproj" />
     <ProjectReference Include="../BendCalc.Calculations/BendCalc.Calculations.csproj" />
     <ProjectReference Include="../BendCalc.Infrastructure/BendCalc.Infrastructure.csproj" />
+    <ProjectReference Include="../BendCalc.Reports.Pdf/BendCalc.Reports.Pdf.csproj" />
   </ItemGroup>
 </Project>

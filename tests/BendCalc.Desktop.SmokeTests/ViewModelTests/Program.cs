@@ -29,6 +29,10 @@ internal static partial class Program
         Geometry();
         Projects();
         Methods();
+        BlankChecks();
+        BatchChecks();
+        ReportChecks();
+        DxfChecks();
         CutChecks().GetAwaiter().GetResult();
         Console.WriteLine($"PASS Desktop presentation: {count} checks");
     }

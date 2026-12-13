@@ -1,0 +1,71 @@
+<Window x:Class="BendCalc.Desktop.ReportWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="clr-namespace:BendCalc.Desktop"
+    Style="{StaticResource AppWindow}" Title="Расчётный лист · BendCalc"
+    WindowStartupLocation="CenterOwner" Width="930" Height="640" MinWidth="630" MinHeight="370">
+    <Window.Resources>
+        <DataTemplate x:Key="Record">
+            <Border BorderThickness="0,0,0,1" BorderBrush="{StaticResource Stroke}" Padding="2,7">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,10,0"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap"/>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+    <DockPanel Margin="16,10,16,14">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBlock x:Name="Description" Style="{StaticResource Heading}"/>
+            <Border Background="#FFF1DB" Padding="9,6" BorderThickness="3,0,0,0" BorderBrush="#AC5800">
+                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#683906"/>
+            </Border>
+        </StackPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <Button DockPanel.Dock="Right" Content="Сохранить PDF…" Style="{StaticResource Primary}" Click="ExportPdf"/>
+            <Button DockPanel.Dock="Right" Content="HTML…" Click="ExportHtml"/>
+            <Button DockPanel.Dock="Right" Content="Отмена" IsCancel="True"/>
+            <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Text="Печатный лист содержит реквизиты и источники данных. Существующие файлы не заменяются." Margin="0,0,12,0"/>
+        </DockPanel>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="1*" MinWidth="210" MaxWidth="355"/><ColumnDefinition Width="1.6*"/></Grid.ColumnDefinitions>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,12,0">
+                <StackPanel>
+                    <TextBlock Text="Реквизиты" Style="{StaticResource Heading}"/>
+                    <TextBlock Text="Обозначение" Margin="0,5,0,3"/>
+                    <TextBox x:Name="Designation" MaxLength="512" AutomationProperties.Name="Обозначение детали"/>
+                    <TextBlock Text="Наименование" Margin="0,9,0,3"/>
+                    <TextBox x:Name="PartName" MaxLength="512" AutomationProperties.Name="Наименование детали"/>
+                    <TextBlock Text="Исполнение" Margin="0,9,0,3"/>
+                    <TextBox x:Name="Variant" MaxLength="512" AutomationProperties.Name="Исполнение"/>
+                    <TextBlock Text="Автор" Margin="0,9,0,3"/>
+                    <TextBox x:Name="Author" MaxLength="512" AutomationProperties.Name="Автор расчёта"/>
+                    <TextBlock Text="Проверяющий" Margin="0,9,0,3"/>
+                    <TextBox x:Name="Reviewer" MaxLength="512" AutomationProperties.Name="Проверяющий"/>
+                    <CheckBox x:Name="Remember" Margin="0,13,0,7">
+                        <TextBlock x:Name="RememberWhat" TextWrapping="Wrap"/>
+                    </CheckBox>
+                    <TextBlock x:Name="Note" Style="{StaticResource Note}"/>
+                </StackPanel>
+            </ScrollViewer>
+            <Border Grid.Column="1" Background="White" BorderThickness="1" BorderBrush="{StaticResource Stroke}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,7,14,14">
+                    <StackPanel>
+                        <TextBlock Text="Проверка перед экспортом" Style="{StaticResource Heading}"/>
+                        <ui:Sketch x:Name="PartSketch" Height="155" ShowDimensions="False" AutomationProperties.Name="Деталь в расчётном листе"/>
+                        <TextBlock Text="Длины и припуски" Style="{StaticResource Heading}"/>
+                        <ItemsControl ItemsSource="{Binding Results}" ItemTemplate="{StaticResource Record}"/>
+                        <TextBlock Text="Диагностика и ограничения" Style="{StaticResource Heading}" Margin="0,18,0,0"/>
+                        <ItemsControl ItemsSource="{Binding Diagnostics}" ItemTemplate="{StaticResource Record}"/>
+                        <TextBlock Text="Масса и источник" Style="{StaticResource Heading}" Margin="0,18,0,0"/>
+                        <ItemsControl ItemsSource="{Binding Mass}" ItemTemplate="{StaticResource Record}"/>
+                        <TextBlock Text="Исходные данные" Style="{StaticResource Heading}" Margin="0,18,0,0"/>
+                        <ItemsControl ItemsSource="{Binding Inputs}" ItemTemplate="{StaticResource Record}"/>
+                        <TextBlock Text="{Binding Method.Name}" Style="{StaticResource Heading}" Margin="0,18,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="{Binding Method.Source}"/>
+                        <ItemsControl ItemsSource="{Binding Breakdown}" ItemTemplate="{StaticResource Record}"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </DockPanel>
+</Window>

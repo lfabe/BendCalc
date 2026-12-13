@@ -35,7 +35,7 @@ public sealed class Drawing
     public string Limit => Model is null ? "" :
         "По оси, без припусков. Технологическая поправка не учтена.";
     public string AccessibleSummary => HasError ? string.Join("; ", Diagnostics.Select(x => x.Caption)) :
-        $"{Status}. Полная длина {Length} мм. {Partial} {Bounds}";
+        $"{Status}. Длина цепочки {Length} мм. {Partial} {Bounds}";
 
     internal Drawing(GeometryModel? model, IReadOnlyList<Notice> issues, IReadOnlyList<Dimension> dimensions)
     {
@@ -64,6 +64,19 @@ public sealed class Drawing
 
 internal static class GeometryPresenter
 {
+    internal static Section ReadSection(PartDraft d, Func<string, string, string?, bool, double> read)
+    {
+        var size = read("Сечение", d.Placement["size"], null, false);
+        var orientation = d.Section == SectionKind.Round ? 0 :
+            double.DegreesToRadians(read("Ориентация сечения", d.Placement["orientation"], null, true));
+        return d.Section switch
+        {
+            SectionKind.Rectangle => Section.Rectangle(size, read("Высота сечения", d.Placement["height"], null, false), orientation),
+            SectionKind.Hexagon => Section.Hexagon(size, orientation),
+            _ => Section.Round(size)
+        };
+    }
+
     public static Drawing Evaluate(IGeometryBuilder engine, PartDraft d, IReadOnlyList<Field> inputs, IReadOnlyList<ChainLink> links)
     {
         List<Notice> issues = [];
@@ -79,15 +92,7 @@ internal static class GeometryPresenter
 
         var anchor = new Point2(Read("X", d.Placement["x"]), Read("Y", d.Placement["y"]));
         var angle = double.DegreesToRadians(Read("ψ", d.Placement["heading"], angleOrRadius: true));
-        var size = Read("Сечение", d.Placement["size"]);
-        var orientation = d.Section == SectionKind.Round ? 0 :
-            double.DegreesToRadians(Read("Ориентация сечения", d.Placement["orientation"], angleOrRadius: true));
-        var section = d.Section switch
-        {
-            SectionKind.Rectangle => Section.Rectangle(size, Read("Высота сечения", d.Placement["height"]), orientation),
-            SectionKind.Hexagon => Section.Hexagon(size, orientation),
-            _ => Section.Round(size)
-        };
+        var section = ReadSection(d, Read);
         List<Dimension> dimensions = [];
         GeometryOutcome outcome;
         if (d.Id is string id)
@@ -122,6 +127,13 @@ internal static class GeometryPresenter
         }
         foreach (var diagnostic in outcome.Diagnostics)
             issues.Add(new(diagnostic.Code, diagnostic.Target, diagnostic.Message, diagnostic.Hint));
-        return outcome.IsValid ? new(outcome.Model, issues, dimensions) : new(null, issues, []);
+        if (!outcome.IsValid || outcome.Model is not { } model) return new(null, issues, []);
+        if (d.Source is { Partial: true } source)
+        {
+            model = model with { IsPartial = true };
+            issues.Add(new("BC-015", "DXF", $"При импорте исключено объектов: {source.Omitted.Length}.",
+                "Даже после правки цепочки это не полный расчёт. Импортируйте исправленный источник заново."));
+        }
+        return new(model, issues, dimensions);
     }
 }

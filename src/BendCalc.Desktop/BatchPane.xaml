@@ -1,0 +1,198 @@
+<UserControl x:Class="BendCalc.Desktop.BatchPane"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="clr-namespace:BendCalc.Desktop"
+    Loaded="Connect" Unloaded="Disconnect" TextElement.FontWeight="Normal">
+    <UserControl.Resources>
+        <Style TargetType="Expander">
+            <Setter Property="Margin" Value="0,10,0,4"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Padding" Value="7,7"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Background" Value="#E8F0F4"/>
+            <Setter Property="BorderBrush" Value="#C9D7DF"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel DataContext="{Binding Batch}">
+        <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Stroke}" BorderThickness="0,0,0,1" Padding="10,5">
+            <WrapPanel>
+                <Button Content="Из текущей формы…" Click="Start" ToolTip="Заменить ведомость снимком выбранного шаблона и припусков"/>
+                <Button Content="+ Строка" Click="Add" Style="{StaticResource Primary}" IsEnabled="{Binding CanAdd}"/>
+                <Button Content="Дублировать" Click="Duplicate" IsEnabled="{Binding CanDuplicate}"/>
+                <Button Content="Удалить" Click="Remove" IsEnabled="{Binding HasSelection}"/>
+                <Separator Width="12" Visibility="Hidden"/>
+                <Button Content="Из буфера…" Click="Paste" ToolTip="Сопоставить столбцы текста с табуляцией · Ctrl+V в таблице" IsEnabled="{Binding CanAdd}"/>
+                <Button Content="Из XLSX…" Click="OpenBook" ToolTip="Выбрать книгу, затем лист и столбцы" IsEnabled="{Binding CanAdd}"/>
+                <Button Content="Лист строки…" Click="ReportRow" ToolTip="Расчётный лист выбранного исполнения · Ctrl+P" IsEnabled="{Binding HasSelection}"/>
+                <Button Content="Все в CSV…" Click="ToCsv" IsEnabled="{Binding HasRows}"/>
+                <Button Content="Все в XLSX…" Click="ToBook" IsEnabled="{Binding HasRows}"/>
+            </WrapPanel>
+        </Border>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="250" MinWidth="194" MaxWidth="480"/>
+                <ColumnDefinition Width="5"/>
+                <ColumnDefinition Width="*" MinWidth="310"/>
+            </Grid.ColumnDefinitions>
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="11,5,11,16">
+                    <TextBlock Text="{Binding Heading}" Style="{StaticResource Heading}"/>
+                    <TextBlock Text="{Binding Context}" Style="{StaticResource Note}"/>
+                    <Expander Header="Общие значения" IsExpanded="True">
+                        <StackPanel TextElement.FontWeight="Normal" Margin="0,7,0,0">
+                            <TextBlock Style="{StaticResource Note}" Text="Число в единицах поля или выражение, например H - 2 mm."/>
+                            <ItemsControl ItemsSource="{Binding Common}" ItemTemplate="{StaticResource Input}"/>
+                        </StackPanel>
+                    </Expander>
+                    <Expander Header="Серия по размеру">
+                        <StackPanel TextElement.FontWeight="Normal" Margin="0,8,0,0">
+                            <ComboBox x:Name="RangeColumn" ItemsSource="{Binding Columns}" DisplayMemberPath="Label"
+                                SelectedValuePath="Key" SelectedIndex="0" AutomationProperties.Name="Изменяемый размер"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Начало и шаг в единицах поля" Margin="0,6,0,4"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="6"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                <TextBox x:Name="Initial" MaxLength="32" AutomationProperties.Name="Первое значение"/>
+                                <TextBox x:Name="Delta" Grid.Column="2" MaxLength="32" AutomationProperties.Name="Шаг диапазона"/>
+                            </Grid>
+                            <TextBlock Style="{StaticResource Note}" Text="Количество исполнений" Margin="0,6,0,4"/>
+                            <TextBox x:Name="Total" MaxLength="4" AutomationProperties.Name="Число новых строк"/>
+                            <Button Content="Добавить серию" IsEnabled="{Binding CanAdd}" Click="Generate" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Expander>
+                    <Expander Header="Массовая замена">
+                        <StackPanel TextElement.FontWeight="Normal" Margin="0,8,0,0">
+                            <TextBlock Text="{Binding Scope}" Style="{StaticResource Note}"/>
+                            <WrapPanel Margin="0,4,0,4">
+                                <Button Content="Все видимые" Click="Mark"/>
+                                <Button Content="Снять" Click="Unmark" ToolTip="Снять отметки с видимых строк"/>
+                            </WrapPanel>
+                            <ComboBox x:Name="BulkColumn" ItemsSource="{Binding Targets}" SelectedValuePath="Key"
+                                DisplayMemberPath="Name" AutomationProperties.Name="Поле для замены"/>
+                            <TextBox x:Name="Replacement" MaxLength="512" AutomationProperties.Name="Новое значение" Margin="0,5,0,3"/>
+                            <Button Content="Заменить в отмеченных…" Click="ReplaceMarked" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </Expander>
+                    <Expander Header="Сохранённые виды">
+                        <StackPanel TextElement.FontWeight="Normal" Margin="0,8,0,0">
+                            <TextBlock Style="{StaticResource Note}" Text="Сохранить применённые фильтры под новым именем."/>
+                            <TextBox x:Name="ViewName" MaxLength="64" AutomationProperties.Name="Новое имя вида" Margin="0,4,0,2"/>
+                            <Button Content="Сохранить вид" Click="SaveView"/>
+                            <ComboBox x:Name="SavedViews" ItemsSource="{Binding Views}" DisplayMemberPath="Name"
+                                SelectedValuePath="Name" AutomationProperties.Name="Сохранённый вид" Margin="0,6,0,2"/>
+                            <Button Content="Применить вид" Click="ApplyView"/>
+                        </StackPanel>
+                    </Expander>
+                    <Expander Header="Схемы ведомости">
+                        <StackPanel TextElement.FontWeight="Normal" Margin="0,8,0,0">
+                            <TextBlock Style="{StaticResource Note}" Text="Шаблон с общими данными, материалом и припусками, без строк."/>
+                            <TextBox x:Name="PatternName" MaxLength="64" AutomationProperties.Name="Новое имя схемы" Margin="0,4,0,2"/>
+                            <Button Content="Сохранить схему" Click="SaveScheme"/>
+                            <ComboBox x:Name="SavedPatterns" ItemsSource="{Binding Patterns}" AutomationProperties.Name="Сохранённая схема" Margin="0,6,0,2"/>
+                            <Button Content="Создать по схеме…" Click="OpenScheme"/>
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </ScrollViewer>
+            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="{StaticResource Faint}" AutomationProperties.Name="Ширина общих полей"/>
+            <Grid Grid.Column="2" Margin="9,8,9,9">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="3*" MinHeight="60"/>
+                    <RowDefinition Height="6"/>
+                    <RowDefinition Height="2*" MinHeight="64"/>
+                </Grid.RowDefinitions>
+                <WrapPanel>
+                    <TextBox x:Name="Search" Width="155" AutomationProperties.Name="Фильтр по тексту" KeyDown="SearchKey"
+                        MaxLength="512" ToolTip="Обозначение, номер, название, примечание, диагностика" Text="{Binding Query,Mode=OneWay}" Margin="0,1,5,1"/>
+                    <ComboBox x:Name="StatusFilter" ItemsSource="{Binding Filters}" SelectedValuePath="Key" DisplayMemberPath="Name"
+                        SelectedValue="{Binding FilterKey,Mode=OneWay}" Width="158" Margin="0,1,5,1" AutomationProperties.Name="Фильтр по статусу"/>
+                    <Button Content="Найти" Click="Filter"/>
+                    <Button Content="Сброс" Click="Reset"/>
+                </WrapPanel>
+                <WrapPanel Grid.Row="1" Margin="0,4,0,7">
+                    <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" Margin="0,0,16,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Scope}" Style="{StaticResource Note}" VerticalAlignment="Center"/>
+                </WrapPanel>
+                <Grid Grid.Row="2">
+                    <DataGrid x:Name="GridRows" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                        CanUserSortColumns="False" CanUserReorderColumns="False" CanUserResizeRows="False"
+                        SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column" Background="White"
+                        EnableRowVirtualization="True" EnableColumnVirtualization="True" BorderBrush="{StaticResource Stroke}"
+                        AlternatingRowBackground="#F6F9FB" GridLinesVisibility="All" VerticalGridLinesBrush="#DDE7EC"
+                        HorizontalGridLinesBrush="#DDE7EC" RowHeight="34" SelectionChanged="RowSelected"
+                        PreviewKeyDown="GridKey" AutomationProperties.Name="Ведомость исполнений">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="✓" Width="38" IsReadOnly="True">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox Margin="0" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                            IsChecked="{Binding Checked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            AutomationProperties.Name="Отметить для массовой замены"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="Добавьте исполнение, серию или строки из таблицы." HorizontalAlignment="Center" VerticalAlignment="Center"
+                        IsHitTestVisible="False" Margin="12,26,12,0" TextWrapping="Wrap">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Note}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasRows}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+                <GridSplitter Grid.Row="3" Height="5" HorizontalAlignment="Stretch" Background="{StaticResource Faint}"
+                    AutomationProperties.Name="Высота просмотра исполнения"/>
+                <Grid Grid.Row="4">
+                    <TextBlock Text="Для просмотра выберите строку." HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Style="{StaticResource Note}" Visibility="Collapsed" x:Name="NoRow"/>
+                    <Grid Visibility="{Binding HasSelection, Converter={StaticResource Visibility}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.1*" MinWidth="130"/>
+                            <ColumnDefinition Width="5"/>
+                            <ColumnDefinition Width="1.5*" MinWidth="170"/>
+                        </Grid.ColumnDefinitions>
+                        <ui:Sketch Drawing="{Binding Selected.Drawing}" ShowDimensions="False" ShowTangencies="False"
+                            AutomationProperties.Name="Эскиз исполнения" AutomationProperties.HelpText="{Binding Selected.Drawing.AccessibleSummary}"/>
+                        <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="{StaticResource Faint}"
+                            AutomationProperties.Name="Ширина эскиза исполнения"/>
+                        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                            <StackPanel DataContext="{Binding Selected}" Margin="10,0,4,8">
+                                <TextBlock Text="{Binding Summary}" Style="{StaticResource Heading}"/>
+                                <TextBlock Text="{Binding Drawing.Summary}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding ResultSummary}" TextWrapping="Wrap" Margin="0,3,0,6"/>
+                                <ItemsControl ItemsSource="{Binding Notices}" ItemTemplate="{StaticResource Issue}"/>
+                                <Expander Header="Подстановка и источники">
+                                    <TextBlock Text="{Binding Sources}" Style="{StaticResource Note}" Margin="2,6,0,0" FontWeight="Normal"/>
+                                </Expander>
+                                <Expander Header="Состав длины">
+                                    <ItemsControl ItemsSource="{Binding Drawing.Terms}" Margin="0,5,0,0" FontWeight="Normal">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Margin="0,3">
+                                                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
+                                                    <TextBlock Style="{StaticResource Note}">
+                                                        <Run Text="{Binding Formula,Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Value,Mode=OneWay}"/>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Expander>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Grid>
+    </DockPanel>
+</UserControl>

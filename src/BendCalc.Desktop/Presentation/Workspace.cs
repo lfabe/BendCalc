@@ -3,12 +3,14 @@ using System.IO;
 using BendCalc.Calculations;
 using BendCalc.Geometry;
 using BendCalc.Infrastructure.Projects;
+using BendCalc.Infrastructure.Export;
 using static BendCalc.Desktop.Presentation.Numbers;
 
 namespace BendCalc.Desktop.Presentation;
 
 internal sealed record WorkspaceData(PartDraft Part, string SelectedTool,
-    ImmutableDictionary<string, MethodDraft> Tools, CutDraft? Cut = null)
+    ImmutableDictionary<string, MethodDraft> Tools, CutDraft? Cut = null, BlankDraft? Blank = null, BatchDraft? Batch = null,
+    ReportIdentity? Identity = null)
 {
     internal static WorkspaceData Initial() => new(
         PartDraft.New(TemplateCatalog.All.Single(f => f.Id == "GEO-T03")),
@@ -23,6 +25,8 @@ public sealed partial class Workspace : Observable
     private WorkspaceData state = WorkspaceData.Initial();
     private WorkspaceData? saved;
     private PartDraft Part => state.Part;
+    public BatchWorkspace Batch { get; }
+    public BlankWorkspace Blank { get; }
     public CuttingWorkspace Cutting { get; }
     public Drawing Drawing { get; private set; } = null!;
     public bool IsDirty => !ReferenceEquals(state, saved);
@@ -69,6 +73,16 @@ public sealed partial class Workspace : Observable
     public Workspace() : this(new GeometryBuilder(), new ProjectStore()) { }
     public Workspace(IGeometryBuilder builder, ProjectStore projectStore)
     {
+        Batch = new BatchWorkspace(builder, draft =>
+        {
+            Record(state with { Batch = draft });
+            HeaderChanged();
+        });
+        Blank = new BlankWorkspace(draft =>
+        {
+            Record(state with { Blank = draft });
+            HeaderChanged();
+        });
         Cutting = new CuttingWorkspace(draft =>
         {
             Record(state with { Cut = draft });
@@ -217,7 +231,12 @@ public sealed partial class Workspace : Observable
         Refresh();
     }
 
-    private void ChangePart(PartDraft part, bool rebuild = true) => Commit(state with { Part = part }, rebuild, false);
+    private void ChangePart(PartDraft part, bool rebuild = true)
+    {
+        if (part.Source is { Edited: false } source && !Equals(Part, part))
+            part = part with { Source = source with { Edited = true } };
+        Commit(state with { Part = part }, rebuild, false);
+    }
     private void Record(WorkspaceData next)
     {
         undo.Add(state);
@@ -233,11 +252,41 @@ public sealed partial class Workspace : Observable
         else
         {
             if (methodOnly) { EvaluateTool(); Changed(nameof(Evaluation)); }
-            else { EvaluatePart(); Changed(nameof(Drawing)); }
+            else
+            {
+                EvaluatePart();
+                Changed(nameof(Drawing)); Changed(nameof(DxfSummary)); Changed(nameof(CanExportDxf));
+            }
             HeaderChanged();
         }
     }
-    private void EvaluatePart() => Drawing = GeometryPresenter.Evaluate(engine, Part, Dimensions, Links);
+    private void EvaluatePart()
+    {
+        Drawing = GeometryPresenter.Evaluate(engine, Part, Dimensions, Links);
+        Blank.Attach(state.Blank, Part, Drawing);
+    }
+    public bool BeginBatch()
+    {
+        if (Part.Id == null || !Drawing.IsValid || Blank.UseCorrection || Blank.Result?.BlankLengthMm is not > 0) return false;
+        Batch.Start(BatchPattern.New(Part, state.Blank ?? BlankDraft.Empty));
+        return true;
+    }
+    public bool SendBlankToCutting()
+    {
+        if (!Blank.CanTransfer || Blank.Result is not { BlankLengthMm: double length } result ||
+            !Cutting.CanAddDemand || Cutting.IsExample) return false;
+        string profile = Blank.SectionDescription;
+        string designation = result.Density?.Designation ?? result.LinearWeight?.Designation ?? "";
+        string condition = result.Density?.State ?? result.LinearWeight?.State ?? "";
+        var used = Cutting.Demands.Select(x => x.Id.Trim()).ToHashSet(StringComparer.Ordinal);
+        string code = Part.Id ?? "CHAIN";
+        int order = 1;
+        while (used.Contains(code + "-" + order)) ++order;
+        var source = new BlankOrigin(result.Method.Id, result.Method.Version, FormVersion, result.Status,
+            result.GeometricLengthMm!.Value, result.TechnicalCorrectionMm, result.AllowanceTotalMm!.Value, length);
+        return Cutting.Import(new CutInput(code + "-" + order, designation, condition, profile, Raw(length), "1", true,
+            Origin: source));
+    }
     private void HeaderChanged()
     {
         Changed(nameof(CanUndo)); Changed(nameof(CanRedo)); Changed(nameof(Title)); Changed(nameof(IsDirty));
@@ -245,6 +294,7 @@ public sealed partial class Workspace : Observable
     private void Refresh()
     {
         Cutting.Attach(state.Cut);
+        Batch.Attach(state.Batch);
         BuildEditors();
         BuildMethodEditors();
         EvaluatePart();

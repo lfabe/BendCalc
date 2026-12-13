@@ -1,0 +1,181 @@
+<Window x:Class="BendCalc.Desktop.DxfWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="clr-namespace:BendCalc.Desktop"
+    Title="Обмен DXF · BendCalc" Width="1150" Height="755" MinWidth="744" MinHeight="505"
+    Style="{StaticResource AppWindow}" WindowStartupLocation="CenterOwner" PreviewKeyDown="Shortcut">
+    <Window.Resources>
+        <Style TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="CanUserSortColumns" Value="False"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Stroke}"/>
+            <Setter Property="RowHeight" Value="33"/>
+            <Setter Property="AlternatingRowBackground" Value="#F3F8FA"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="EnableRowVirtualization" Value="True"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel Margin="14,10">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <Button Content="Справка · F1" Click="HelpClick" DockPanel.Dock="Left"/>
+            <Button Content="Закрыть" IsCancel="True" DockPanel.Dock="Right" Margin="6,0,0,0"/>
+            <TextBlock Style="{StaticResource Note}" Text="Оригинал не изменяется. Листы и внешние ссылки в расчёт не входят."
+                VerticalAlignment="Center" Margin="10,0"/>
+        </DockPanel>
+        <TabControl x:Name="Modes">
+            <TabItem Header="Импорт цепочки">
+                <DockPanel Margin="11,6" TextElement.FontWeight="Normal">
+                    <DockPanel DockPanel.Dock="Top">
+                        <Button Content="Открыть DXF…" Click="LoadFile" Margin="0,2,12,2"/>
+                        <StackPanel>
+                            <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                ToolTip="{Binding Digest}"/>
+                            <TextBlock Text="{Binding SectionText}" Style="{StaticResource Note}" TextTrimming="CharacterEllipsis"
+                                ToolTip="{Binding SectionText}" TextWrapping="NoWrap"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,5,0,2">
+                        <ComboBox Width="140" ItemsSource="{Binding Units}" DisplayMemberPath="Name" SelectedValuePath="Key"
+                            IsEnabled="{Binding CanChooseUnit}" SelectedValue="{Binding UnitKey,Mode=TwoWay}" AutomationProperties.Name="Единицы источника"/>
+                        <ComboBox Width="240" Margin="8,0" ItemsSource="{Binding Kinds}" DisplayMemberPath="Name" SelectedValuePath="Key"
+                            SelectedValue="{Binding PathKey,Mode=TwoWay}" AutomationProperties.Name="Назначение цепочки"/>
+                        <CheckBox Content="Обратить обход" IsChecked="{Binding Reverse}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding SelectionText}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </WrapPanel>
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                        <Button x:Name="ConfirmPath" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Подтвердить и перенести…"
+                            IsEnabled="{Binding CanConfirm}" Click="ApplyClick" Margin="7,2,0,2"/>
+                        <Button x:Name="PreviewPath" DockPanel.Dock="Right" Content="Проверить выбор" Click="ReviewClick"
+                            IsEnabled="{Binding HasDocument}"/>
+                        <TextBlock Text="{Binding PreviewText}" Style="{StaticResource Note}" VerticalAlignment="Center"
+                            AutomationProperties.LiveSetting="Polite" Margin="0,0,8,0"/>
+                    </DockPanel>
+                    <ListBox DockPanel.Dock="Bottom" ItemsSource="{Binding Notices}" MaxHeight="93" ItemTemplate="{StaticResource Issue}"
+                        AutomationProperties.Name="Диагностика DXF" AutomationProperties.LiveSetting="Assertive"/>
+                    <TabControl x:Name="Steps" Margin="0,6,0,0">
+                        <TabItem Header="Модель" x:Name="ModelTab">
+                            <DockPanel Margin="5" TextElement.FontWeight="Normal">
+                                <WrapPanel DockPanel.Dock="Top">
+                                    <ComboBox x:Name="Layer" Width="205" ItemsSource="{Binding Layers}" AutomationProperties.Name="Слой модели"/>
+                                    <Button Content="Добавить слой" Click="LayerClick" Margin="8,2,8,2" IsEnabled="{Binding HasDocument}"/>
+                                    <Button Content="Снять выбор" Click="ClearSelection" IsEnabled="{Binding HasDocument}"/>
+                                </WrapPanel>
+                                <TextBlock DockPanel.Dock="Top" Margin="2,4,2,6" Style="{StaticResource Note}"
+                                    Text="Добавьте объекты или целый слой. Исключения из выбора дадут частичный результат. Z указан в единицах файла."/>
+                                <DataGrid ItemsSource="{Binding ModelRows}" AutomationProperties.Name="Объекты модели">
+                                    <DataGrid.Columns>
+                                        <DataGridTemplateColumn Header="Выбор" Width="96">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Grid>
+                                                        <Button Content="Добавить" Click="AddRow" Visibility="{Binding CanAdd, Converter={StaticResource Visibility}}"
+                                                            MinHeight="24" Padding="6,0" Margin="2"/>
+                                                        <TextBlock Text="В выборе" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                            Visibility="{Binding InSelection, Converter={StaticResource Visibility}}"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTemplateColumn Header="Исключить" Width="90">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center" IsEnabled="{Binding InSelection}"
+                                                        IsChecked="{Binding Omitted, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                        AutomationProperties.Name="{Binding Entity.Id}" ToolTip="Исключить из частичного расчёта"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTextColumn Header="ID" Binding="{Binding Entity.Id}" MinWidth="62"/>
+                                        <DataGridTextColumn Header="Тип" Binding="{Binding Entity.Kind}" MinWidth="82"/>
+                                        <DataGridTextColumn Header="Слой" Binding="{Binding Entity.Layer}" MinWidth="80"/>
+                                        <DataGridTextColumn Header="Z" Binding="{Binding Plane}" MinWidth="56"/>
+                                        <DataGridTextColumn Header="Звенья" Binding="{Binding Entity.SegmentCount}" Width="68"/>
+                                        <DataGridTextColumn Header="Строка" Binding="{Binding Entity.Line}" Width="66"/>
+                                        <DataGridTextColumn Header="Состояние" Binding="{Binding Note}" MinWidth="185"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </DockPanel>
+                        </TabItem>
+                        <TabItem Header="Листы · вне расчёта">
+                            <DataGrid ItemsSource="{Binding PaperRows}" AutomationProperties.Name="Объекты листов">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="ID" Binding="{Binding Entity.Id}" MinWidth="88"/>
+                                    <DataGridTextColumn Header="Тип" Binding="{Binding Entity.Kind}" MinWidth="95"/>
+                                    <DataGridTextColumn Header="Слой" Binding="{Binding Entity.Layer}" MinWidth="115"/>
+                                    <DataGridTextColumn Header="Строка" Binding="{Binding Entity.Line}" Width="80"/>
+                                    <DataGridTextColumn Header="Состояние" Binding="{Binding Note}" MinWidth="200"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </TabItem>
+                        <TabItem Header="Проверка обхода" x:Name="TraceTab">
+                            <Grid TextElement.FontWeight="Normal">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="3*" MinHeight="53"/>
+                                    <RowDefinition Height="4"/>
+                                    <RowDefinition Height="2*" MinHeight="50"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Margin="6,4" Text="Путь источника, ещё не расчёт. Стрелка показывает начало обхода. Выберите строку для подсветки."
+                                    Style="{StaticResource Note}"/>
+                                <ui:DxfTraceSketch Grid.Row="1" Rows="{Binding TraceRows}" Highlight="{Binding SelectedItem, ElementName=TraceList}"
+                                    ClipToBounds="True" AutomationProperties.Name="{Binding PreviewText}"/>
+                                <GridSplitter Grid.Row="2" HorizontalAlignment="Stretch" ResizeDirection="Rows" Background="{StaticResource Stroke}"
+                                    AutomationProperties.Name="Высота эскиза обхода"/>
+                                <DataGrid x:Name="TraceList" Grid.Row="3" ItemsSource="{Binding TraceRows}"
+                                    AutomationProperties.Name="Последовательность исходных звеньев в миллиметрах">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="№" Binding="{Binding Number}" MinWidth="40"/>
+                                        <DataGridTextColumn Header="Объект : № ребра" Binding="{Binding Source.SegmentId}" MinWidth="128"/>
+                                        <DataGridTextColumn Header="Начало, мм" Binding="{Binding From}" MinWidth="120"/>
+                                        <DataGridTextColumn Header="Конец, мм" Binding="{Binding To}" MinWidth="120"/>
+                                        <DataGridTextColumn Header="Обход · касательная" Binding="{Binding Direction}" MinWidth="155"/>
+                                        <DataGridTextColumn Header="Вид · R и центр, мм · поворот" Binding="{Binding Geometry}" MinWidth="200"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Grid>
+                        </TabItem>
+                    </TabControl>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Экспорт детали" x:Name="ExportTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="18" TextElement.FontWeight="Normal">
+                        <TextBlock Style="{StaticResource Heading}" Text="{Binding FormName}"/>
+                        <TextBlock Text="{Binding Drawing.AccessibleSummary}" TextWrapping="Wrap" Margin="0,5,0,17"/>
+                        <TextBlock Text="AXIS · Ось детали. Обязательный слой."/>
+                        <CheckBox Content="CONTOUR · Обе границы и торцы" IsChecked="True" x:Name="Contour"/>
+                        <CheckBox Content="AUX · Радиусы к концам дуг" IsChecked="False" x:Name="Radii"/>
+                        <TextBlock Margin="0,9" Style="{StaticResource Note}"
+                            Text="Новый ASCII DXF, единицы — мм, плоскость — XY при Z = 0. Дуги и окружности аналитические. Только для полной действительной геометрии. Не является развёрткой полосы или управляющей программой."/>
+                        <Button Content="Сохранить новый DXF…" Click="SaveFile" HorizontalAlignment="Left"
+                            IsEnabled="{Binding CanExportDxf}" Style="{StaticResource Primary}"/>
+                        <TextBlock x:Name="Saved" Margin="0,10" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Сверка источника" x:Name="SourceTab" Visibility="{Binding HasDxf, Converter={StaticResource Visibility}}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="18" TextElement.FontWeight="Normal">
+                        <TextBlock Text="{Binding DxfDetails}" Style="{StaticResource Heading}" TextWrapping="Wrap"/>
+                        <TextBlock Text="SHA-256 исходных байтов" Margin="0,14,0,4"/>
+                        <TextBox Text="{Binding DxfHash,Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="SHA-256 при импорте"/>
+                        <TextBlock Text="{Binding DxfStatus}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,12" AutomationProperties.LiveSetting="Polite"/>
+                        <WrapPanel>
+                            <Button Content="Выбрать и сверить DXF…" Click="CompareClick" Style="{StaticResource Primary}"/>
+                            <Button Content="Повторить сверку" Click="RepeatClick" IsEnabled="{Binding CanRecheckDxf}"/>
+                        </WrapPanel>
+                        <TextBlock Margin="0,12" Style="{StaticResource Note}"
+                            Text="В проект записаны параметры цепочки и контрольная сумма, но не абсолютный путь. Проверка сравнивает исходные байты и не подменяет расчёт. Изменённый файл можно выбрать заново на вкладке импорта."/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

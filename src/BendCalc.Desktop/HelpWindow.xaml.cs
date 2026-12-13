@@ -48,7 +48,7 @@ internal sealed class DimensionWindow : Window
 
     public DimensionWindow(Field field)
     {
-        Style = (Style)Application.Current.FindResource("AppWindow");
+        Style = (Style)System.Windows.Application.Current.FindResource("AppWindow");
         Title = "Размер на эскизе · BendCalc";
         Width = 355;
         SizeToContent = SizeToContent.Height;
@@ -74,7 +74,7 @@ internal sealed class ArchiveWindow : Window
 {
     public ArchiveWindow(ArchiveException error)
     {
-        Style = (Style)Application.Current.FindResource("AppWindow");
+        Style = (Style)System.Windows.Application.Current.FindResource("AppWindow");
         Title = "Архив · BendCalc";
         Width = 690;
         Height = 515;

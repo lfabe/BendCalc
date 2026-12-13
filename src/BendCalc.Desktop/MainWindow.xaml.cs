@@ -20,6 +20,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = workspace;
         Diagram.EditRequested += EditDimension;
+        BlankPanel.Transferred += () => Modes.SelectedItem = CutTab;
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Loaded += (_, _) => Adapt();
@@ -55,6 +56,10 @@ public partial class MainWindow : Window
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
         switch (e.Key)
         {
+            case Key.P when Modes.SelectedItem == GeometryTab || Modes.SelectedItem == BlankTab:
+                ReportWindow.OpenFor(this, workspace, false); break;
+            case Key.P when Modes.SelectedItem == BatchTab && workspace.Batch.HasSelection:
+                ReportWindow.OpenFor(this, workspace, true); break;
             case Key.N: NewProject(); break;
             case Key.O: OpenProject(false); break;
             case Key.S: SaveProject(false); break;
@@ -70,6 +75,16 @@ public partial class MainWindow : Window
     private void SaveClick(object sender, RoutedEventArgs e) => SaveProject(false);
     private void CopyClick(object sender, RoutedEventArgs e) => SaveProject(true);
     private void BackupClick(object sender, RoutedEventArgs e) => OpenProject(true);
+    private void DxfClick(object sender, RoutedEventArgs e)
+    {
+        if (new DxfWindow(workspace) { Owner = this }.ShowDialog() == true)
+        {
+            Parameters.ScrollToTop();
+            Diagram.Fit();
+        }
+    }
+    private void DxfCheck(object sender, RoutedEventArgs e) => new DxfWindow(workspace, true) { Owner = this }.ShowDialog();
+    private void ReportPart(object sender, RoutedEventArgs e) => ReportWindow.OpenFor(this, workspace, false);
     private void HelpClick(object sender, RoutedEventArgs e) => ShowHelp();
     private void UndoClick(object sender, RoutedEventArgs e) => workspace.Undo();
     private void RedoClick(object sender, RoutedEventArgs e) => workspace.Redo();
@@ -94,7 +109,8 @@ public partial class MainWindow : Window
 
     private void ShowHelp(string? query = null)
     {
-        query ??= Modes.SelectedIndex == 2 ? "Раскрой" : Modes.SelectedIndex == 1
+        query ??= Modes.SelectedItem == BatchTab ? "Исполнения" : Modes.SelectedItem == CutTab ? "Раскрой" :
+            Modes.SelectedItem == BlankTab ? "Заготовка и масса" : Modes.SelectedItem == ToolsTab
             ? workspace.Evaluation.Diagnostics.FirstOrDefault()?.Code ?? workspace.ActiveMethod.Id
             : workspace.Drawing.Diagnostics.FirstOrDefault()?.Code ?? "";
         var help = new HelpWindow(query) { Owner = this };
@@ -225,8 +241,14 @@ public partial class MainWindow : Window
         Parameters.ScrollToTop();
     }
 
-    private void AddLine(object sender, RoutedEventArgs e) { workspace.AddLink(false); Parameters.ScrollToEnd(); }
-    private void AddArc(object sender, RoutedEventArgs e) { workspace.AddLink(true); Parameters.ScrollToEnd(); }
+    private void AddLine(object sender, RoutedEventArgs e) => Append(false);
+    private void AddArc(object sender, RoutedEventArgs e) => Append(true);
+    private void Append(bool arc)
+    {
+        if (!workspace.CanAdd) return;
+        workspace.AddLink(arc);
+        EditDimension(workspace.Links[^1].Size, false);
+    }
     private static string LinkId(object sender) => ((ChainLink)((FrameworkElement)sender).DataContext).Id;
     private void InsertLine(object sender, RoutedEventArgs e) => workspace.AddLink(false, LinkId(sender));
     private void InsertArc(object sender, RoutedEventArgs e) => workspace.AddLink(true, LinkId(sender));
@@ -250,6 +272,12 @@ public partial class MainWindow : Window
             var dialog = new DimensionWindow(field) { Owner = this };
             if (dialog.ShowDialog() == true) field.Text = dialog.Value;
             return;
+        }
+        if (workspace.IsChain && workspace.Links.FirstOrDefault(link =>
+            link.Size == field || link.Sweep == field) is { } target)
+        {
+            ChainList.ScrollIntoView(target);
+            ChainList.UpdateLayout();
         }
         if (FindEditor(Parameters, field) is not { } input) return;
         input.BringIntoView();

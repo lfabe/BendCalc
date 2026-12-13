@@ -307,8 +307,12 @@ public sealed class Sketch : FrameworkElement
     private void DrawLabels(DrawingContext dc, GeometryModel model, IReadOnlyList<Dimension> dimensions)
     {
         var byId = model.Segments.ToDictionary(s => s.Id, StringComparer.Ordinal);
+        // Large DXF chains retain every dimension in the editor. Give the focused field first
+        // choice on the sketch; don't attempt thousands of overlapping labels in a tiny view.
+        var capacity = Math.Clamp((int)(ActualWidth * ActualHeight / 4300), 6, 96);
         foreach (var dimension in dimensions.OrderByDescending(x => x.Input.Key == sizeKey))
         {
+            if (labels.Count >= capacity) break;
             var f = dimension.Input;
             var candidate = dimension.Ids.FirstOrDefault(id => byId.TryGetValue(id, out var s) && !s.IsArc);
             if (f.Key is "W" or "Wax" or "Win") candidate = "S2";

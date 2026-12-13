@@ -2,11 +2,15 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using BendCalc.Optimization;
+using BendCalc.Calculations;
 
 namespace BendCalc.Desktop.Presentation;
 
+internal sealed record BlankOrigin(string Method, string Version, string Form, CalculationStatus Status, double Axis,
+    double? Correction, double Allowances, double Blank);
+
 internal sealed record CutInput(string Id, string Material, string Condition, string Profile, string Length,
-    string Quantity, bool Confirmed = false, string Price = "", bool Remnant = false, string Start = "", string End = "");
+    string Quantity, bool Confirmed = false, string Price = "", bool Remnant = false, string Start = "", string End = "", BlankOrigin? Origin = null);
 
 internal sealed record CutDraft(string Version, ImmutableArray<CutInput> Demands, ImmutableArray<CutInput> Stock,
     string Kerf, string Threshold, CuttingObjective Objective, string Currency, string NodeLimit, bool IsExample)
@@ -37,6 +41,13 @@ internal sealed record CutDraft(string Version, ImmutableArray<CutInput> Demands
                 !Ok(item.Profile, 256) || !Ok(item.Length) || !Ok(item.Quantity) || !Ok(item.Start) ||
                 !Ok(item.End) || !Ok(item.Price))
                 throw new FormatException("Повреждена строка задания раскроя.");
+        foreach (var item in Demands)
+            if (item.Origin is { } source && (source.Method != BlankCalculator.Method.Id ||
+                source.Version != BlankCalculator.Method.Version || !Ok(source.Form, 120) ||
+                source.Status is not (CalculationStatus.Geometric or CalculationStatus.Profiled) ||
+                source.Blank <= 0 || Numbers.Parse(item.Length) != source.Blank ||
+                (source.Status == CalculationStatus.Profiled) != source.Correction.HasValue))
+                throw new FormatException("Не согласована связь потребности со снимком заготовки.");
     }
 }
 
@@ -60,10 +71,18 @@ public sealed class CutRow : Observable
     public string Material { get => row.Material; set => Update(row with { Material = value ?? "" }); }
     public string Condition { get => row.Condition; set => Update(row with { Condition = value ?? "" }); }
     public string Profile { get => row.Profile; set => Update(row with { Profile = value ?? "" }); }
+    public string Source => row.Origin is not { } source ? "Вручную" :
+        $"{source.Method}/{source.Version} · {source.Form} · " +
+        (source.Status == CalculationStatus.Profiled ? "по поправке" : "оценка без поправки");
     public string Length
     {
         get => row.Length;
-        set { if (value != row.Length) Update(row with { Length = value ?? "", Confirmed = false }); }
+        set
+        {
+            if (value == row.Length) return;
+            Update(row with { Length = value ?? "", Confirmed = false, Origin = null });
+            Changed(nameof(Source));
+        }
     }
     public string Quantity { get => row.Quantity; set => Update(row with { Quantity = value ?? "" }); }
     public bool Confirmed { get => row.Confirmed; set => Update(row with { Confirmed = value }); }
@@ -110,7 +129,8 @@ internal static class CutParser
         static StockKey Key(CutInput row) => new(row.Material.Trim(), row.Condition.Trim(), row.Profile.Trim());
         var orders = draft.Demands.Select((row, index) => new CutDemand(row.Id.Trim(), Key(row),
             Read(row.Length, $"Потребность {index + 1} · длина"), Count(row.Quantity, $"Потребность {index + 1}"),
-            row.Confirmed ? BlankState.Geometric : BlankState.Partial)).ToArray();
+            !row.Confirmed ? BlankState.Partial :
+                row.Origin?.Status == CalculationStatus.Profiled ? BlankState.Profiled : BlankState.Geometric)).ToArray();
         var stock = draft.Stock.Select((row, index) => new StockItem(row.Id.Trim(), Key(row),
             Read(row.Length, $"Склад {index + 1} · длина"), Count(row.Quantity, $"Склад {index + 1}"),
             Read(row.Price, $"Склад {index + 1} · цена"), row.Remnant ? StockOrigin.Remnant : StockOrigin.Purchase,

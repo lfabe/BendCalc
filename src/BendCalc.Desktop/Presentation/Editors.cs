@@ -78,7 +78,7 @@ internal sealed record LinkDraft(string Id, string Label, string Size, string? S
 
 internal sealed record PartDraft(string? Id, string Version, string Basis, string? Variant,
     ImmutableDictionary<string, string> Parameters, ImmutableDictionary<string, string> Placement,
-    SectionKind Section, bool Mirror, bool Reverse, bool Closed, ImmutableArray<LinkDraft> Links)
+    SectionKind Section, bool Mirror, bool Reverse, bool Closed, ImmutableArray<LinkDraft> Links, DxfOrigin? Source = null)
 {
     internal static PartDraft New(TemplateInfo form) => new(form.Id, form.Version, form.Layouts[0].Basis,
         form.Layouts[0].Variant, form.Defaults.ToImmutableDictionary(x => x.Key, x => Numbers.Raw(x.Value)),

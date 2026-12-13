@@ -38,11 +38,13 @@ public sealed partial class Workspace
 
     public void NewDocument()
     {
+        ClearDxfSession();
         state = WorkspaceData.Initial();
         path = null;
         snapshot = null;
         saved = state;
         Cutting.Attach(state.Cut, force: true);
+        Batch.Attach(state.Batch, newDocument: true);
         undo.Clear();
         redo.Clear();
         Refresh();
@@ -66,11 +68,13 @@ public sealed partial class Workspace
         if (!recalculate && !JsonElement.DeepEquals(data.Archive, trial.Audit()))
             throw new ArchiveException("BC-013. Сохранённые результаты не совпали с новым расчётом.",
                 ArchiveText(data.Archive), true);
+        ClearDxfSession();
         state = data.Draft;
         saved = backup || recalculate ? null : state;
         path = backup || recalculate ? null : file;
         snapshot = backup || recalculate ? null : read;
         Cutting.Attach(state.Cut, force: true);
+        Batch.Attach(state.Batch, newDocument: true);
         undo.Clear();
         redo.Clear();
         Refresh();
@@ -99,15 +103,17 @@ public sealed partial class Workspace
     private JsonElement Data() => JsonSerializer.SerializeToElement(
         new FileData(DesktopFormat, "mm", "deg", state, Audit()), Format);
 
-    private JsonElement Audit() => JsonSerializer.SerializeToElement(new
+    private JsonElement Audit()
     {
-        geometry = new
+        var archive = new Dictionary<string, object>
+        {
+        ["geometry"] = new
         {
             status = Drawing.Status, lengthMm = Drawing.Model?.Length, includedMm = Drawing.Model?.IncludedLength,
             straightMm = Drawing.Model?.StraightLength, arcMm = Drawing.Model?.ArcLength,
             issues = Drawing.Diagnostics
         },
-        methods = state.Tools.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x =>
+        ["methods"] = state.Tools.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x =>
         {
             var card = Methods.Single(m => m.Id == x.Key);
             var result = MethodPresenter.Run(card, x.Value);
@@ -117,7 +123,22 @@ public sealed partial class Workspace
                 values = result.Values.Select(v => new { v.Label, v.Number, v.Unit }), issues = result.Diagnostics
             };
         })
-    }, Format);
+        };
+        if (state.Blank is not null)
+        {
+            var r = Blank.Result;
+            archive["blank"] = new
+            {
+                Blank.Method.Id, Blank.Method.Version, Blank.Status, r?.GeometricLengthMm, r?.IncludedLengthMm,
+                r?.AllowanceTotalMm, r?.TechnicalCorrectionMm, r?.BlankLengthMm, r?.SectionAreaMm2, r?.ProductMassKg,
+                r?.BlankMassKg, r?.MassBasis, Blank.Notices
+            };
+        }
+        if (state.Batch is not null)
+            archive["batch"] = Batch.Rows.Select(r => new { r.Uid, r.Status, length = r.Drawing.Model?.Length,
+                blank = r.Blank?.BlankLengthMm, mass = r.Blank?.BlankMassKg, diagnostics = r.Details });
+        return JsonSerializer.SerializeToElement(archive, Format);
+    }
 
     private static string ArchiveText(JsonElement archive)
     {
@@ -132,36 +153,47 @@ public sealed partial class Workspace
         if (file.FormatId != DesktopFormat || file.LengthUnit != "mm" || file.InputAngles != "deg" ||
             file.Archive.ValueKind != JsonValueKind.Object) throw Invalid();
         var draft = file.Draft;
+        if (draft.Identity != null) ValidateIdentity(draft.Identity);
         draft.Cut?.Validate();
-        var part = draft.Part;
-        var p = part.Placement;
+        draft.Blank?.Validate();
         static bool Ok(string? value, int limit = 64) => value != null && value.Length <= limit &&
             !value.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t'));
         ArchiveException Incompatible() => new("BC-016. Версия шаблона или методики не поддерживается. Только архив.",
             ArchiveText(file.Archive), false);
-        if (!Enum.IsDefined(part.Section) || p.Count != 6 || part.Links.IsDefault ||
-            new[] { "size", "height", "orientation", "x", "y", "heading" }.Any(k => !p.TryGetValue(k, out var v) || !Ok(v)))
-            throw Invalid();
-        if (part.Id is not null)
+        void ValidatePart(PartDraft part)
         {
-            var form = Catalog.SingleOrDefault(t => t.Id == part.Id && t.Version == part.Version) ?? throw Incompatible();
-            var layout = form.Layouts.SingleOrDefault(l => l.Basis == part.Basis && l.Variant == part.Variant) ?? throw Invalid();
-            if (!part.Links.IsEmpty || part.Closed || part.Parameters.Count != layout.Fields.Count ||
-                layout.Fields.Any(f => f.Keys.Count(part.Parameters.ContainsKey) != 1) ||
-                part.Parameters.Values.Any(v => !Ok(v))) throw Invalid();
+            var p = part.Placement;
+            if (part.Source != null)
+            {
+                if (part.Id != null) throw Invalid();
+                part.Source.Validate();
+            }
+            if (!Enum.IsDefined(part.Section) || p.Count != 6 || part.Links.IsDefault ||
+                new[] { "size", "height", "orientation", "x", "y", "heading" }.Any(k => !p.TryGetValue(k, out var v) || !Ok(v)))
+                throw Invalid();
+            if (part.Id is not null)
+            {
+                var form = Catalog.SingleOrDefault(t => t.Id == part.Id && t.Version == part.Version) ?? throw Incompatible();
+                var layout = form.Layouts.SingleOrDefault(l => l.Basis == part.Basis && l.Variant == part.Variant) ?? throw Invalid();
+                if (!part.Links.IsEmpty || part.Closed || part.Parameters.Count != layout.Fields.Count ||
+                    layout.Fields.Any(f => f.Keys.Count(part.Parameters.ContainsKey) != 1) ||
+                    part.Parameters.Values.Any(v => !Ok(v))) throw Invalid();
+            }
+            else
+            {
+                if (part.Version != "1.0.0") throw Incompatible();
+                var ids = new HashSet<string>();
+                if (part.Variant != null || part.Basis != "tangent" || part.Parameters.Count != 0 ||
+                    part.Links.Length > GeometryBuilder.MaxElements) throw Invalid();
+                foreach (var row in part.Links)
+                    if (row == null || !Ok(row.Id, 16) || row.Id.Length < 2 ||
+                        row.Id[0] != (row.Sweep == null ? 'S' : 'A') || !row.Id[1..].All(char.IsAsciiDigit) ||
+                        !ids.Add(row.Id) || !Ok(row.Label, 80) || !Ok(row.Size) ||
+                        (row.Sweep != null && !Ok(row.Sweep)) || !Enum.IsDefined(row.Basis)) throw Invalid();
+            }
         }
-        else
-        {
-            if (part.Version != "1.0.0") throw Incompatible();
-            var ids = new HashSet<string>();
-            if (part.Variant != null || part.Basis != "tangent" || part.Parameters.Count != 0 ||
-                part.Links.Length > GeometryBuilder.MaxElements) throw Invalid();
-            foreach (var row in part.Links)
-                if (row == null || !Ok(row.Id, 16) || row.Id.Length < 2 ||
-                    row.Id[0] != (row.Sweep == null ? 'S' : 'A') || !row.Id[1..].All(char.IsAsciiDigit) ||
-                    !ids.Add(row.Id) || !Ok(row.Label, 80) || !Ok(row.Size) ||
-                    (row.Sweep != null && !Ok(row.Sweep)) || !Enum.IsDefined(row.Basis)) throw Invalid();
-        }
+        ValidatePart(draft.Part);
+        draft.Batch?.Validate(ValidatePart);
         if (!Methods.Any(x => x.Id == draft.SelectedTool)) throw Incompatible();
         foreach (var (id, item) in draft.Tools)
         {
