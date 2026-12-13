@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../BendCalc.Infrastructure/BendCalc.Infrastructure.csproj" />
+    <PackageReference Include="PDFsharp" Version="[6.2.4]" />
+    <!-- PDFsharp 6.2.4 requests Pkcs 8.0.1 (NU1902/NU1903). Stay on the patched net10 servicing line. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="[10.0.16]" />
+    <EmbeddedResource Include="Fonts/*.ttf" LogicalName="BendCalc.Reports.Pdf.Fonts.%(Filename)%(Extension)" />
+    <None Update="Fonts/OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="licenses/Noto-OFL.txt" />
+    <None Update="Pdf-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="licenses/Pdf-NOTICES.txt" />
+    <None Include="$(NuGetPackageRoot)/microsoft.extensions.logging.abstractions/8.0.3/THIRD-PARTY-NOTICES.TXT" Link="licenses/Pdf-Extensions.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(NuGetPackageRoot)/system.security.cryptography.pkcs/10.0.16/THIRD-PARTY-NOTICES.TXT" Link="licenses/Pdf-Pkcs.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

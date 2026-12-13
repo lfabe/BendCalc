@@ -7,9 +7,35 @@ namespace BendCalc.Infrastructure.Export;
 public sealed record ReportIdentity(string Designation, string PartName, string Variant, string Author, string Reviewer);
 public sealed record ReportItem(string Name, string Value);
 public sealed record ReportMethod(string Name, string Version, string Source, string Applicability);
+public enum ReportSegmentRole { Axis, Boundary, Dimension, Auxiliary }
 public sealed record ReportSegment(double StartX, double StartY, double EndX, double EndY,
     double? RadiusMm, double? CentreX, double? CentreY, double SweepRadians, string Label)
 {
+    public ReportSegmentRole Role { get; init; } = ReportSegmentRole.Axis;
+    public void EnsureValid()
+    {
+        if (!Enum.IsDefined(Role) || !double.IsFinite(StartX) || !double.IsFinite(StartY) ||
+            !double.IsFinite(EndX) || !double.IsFinite(EndY))
+            throw new ArgumentException("Некорректные координаты элемента эскиза.");
+        if (RadiusMm is not double r)
+        {
+            if (CentreX is not null || CentreY is not null || SweepRadians != 0)
+                throw new ArgumentException("Прямой элемент содержит параметры дуги.");
+            return;
+        }
+        if (!double.IsFinite(r) || r <= 0 || CentreX is not double cx || CentreY is not double cy ||
+            !double.IsFinite(cx) || !double.IsFinite(cy) || !double.IsFinite(SweepRadians) ||
+            Math.Abs(SweepRadians) > Math.Tau || SweepRadians == 0)
+            throw new ArgumentException("Недопустимая дуга эскиза.");
+        var x = StartX-cx; var y = StartY-cy;
+        var (sin,cos) = Math.Abs(SweepRadians) == Math.Tau ? (0d,1d) : Math.SinCos(SweepRadians);
+        var expectedX = x*cos-y*sin; var expectedY = x*sin+y*cos;
+        var e0 = Math.Abs(double.Hypot(x,y)-r);
+        var error = double.Hypot((EndX-cx)-expectedX,(EndY-cy)-expectedY);
+        var tolerance = Math.Max(1e-8,r*1e-10);
+        if (!double.IsFinite(e0) || !double.IsFinite(error) || e0>tolerance || error>tolerance)
+            throw new ArgumentException("Центр, радиус, угол и концы дуги эскиза несовместимы.");
+    }
     public static ReportSegment Line(double x1, double y1, double x2, double y2, string label = "") =>
         new(x1, y1, x2, y2, null, null, null, 0, label);
     public static ReportSegment Arc(double x1, double y1, double x2, double y2, double radius,
@@ -108,7 +134,16 @@ public static class HtmlReport
         b.Append($"""<figure><svg role="img" aria-label="Аналитический эскиз в миллиметрах" viewBox="{F(sketch.MinX-padding)} {F(-sketch.MaxY-padding)} {F(w+2*padding)} {F(h+2*padding)}" xmlns="http://www.w3.org/2000/svg"><g transform="scale(1,-1)" fill="none" stroke="#173961" stroke-width="1.2">""");
         foreach(var s in sketch.Segments)
         {
-            b.Append($"""<path vector-effect="non-scaling-stroke" d="M {F(s.StartX)} {F(s.StartY)} """);
+            s.EnsureValid();
+            var style = s.Role switch
+            {
+                ReportSegmentRole.Axis => """stroke="#52708b" stroke-dasharray="6 3 1 3" """,
+                ReportSegmentRole.Boundary => """stroke="#173961" """,
+                ReportSegmentRole.Dimension => """stroke="#30495e" stroke-width="0.8" """,
+                ReportSegmentRole.Auxiliary => """stroke="#697785" stroke-width="0.8" stroke-dasharray="2 3" """,
+                _ => throw new ArgumentException("Недопустимый тип элемента эскиза.")
+            };
+            b.Append($"""<path vector-effect="non-scaling-stroke" {style}d="M {F(s.StartX)} {F(s.StartY)} """);
             if (s.RadiusMm is double radius)
             {
                 if (radius <= 0 || !double.IsFinite(s.SweepRadians) || Math.Abs(s.SweepRadians) > Math.Tau || s.SweepRadians == 0)

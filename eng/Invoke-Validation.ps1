@@ -28,7 +28,11 @@ try {
         'tests/BendCalc.Calculations.UnitTests/BendCalc.Calculations.UnitTests.csproj',
         'tests/BendCalc.Geometry.UnitTests/BendCalc.Geometry.UnitTests.csproj',
         'tests/BendCalc.Infrastructure.UnitTests/BendCalc.Infrastructure.UnitTests.csproj',
-        'tests/BendCalc.Optimization.UnitTests/BendCalc.Optimization.UnitTests.csproj'
+        'tests/BendCalc.Optimization.UnitTests/BendCalc.Optimization.UnitTests.csproj',
+        'tests/BendCalc.Dxf.UnitTests/BendCalc.Dxf.UnitTests.csproj',
+        'tests/BendCalc.Spatial.UnitTests/BendCalc.Spatial.UnitTests.csproj',
+        'tests/BendCalc.Technology.UnitTests/BendCalc.Technology.UnitTests.csproj',
+        'tests/BendCalc.Reports.Pdf.UnitTests/BendCalc.Reports.Pdf.UnitTests.csproj'
     )) { Run-Checks $test }
     if ($IncludeDesktop) {
         if (-not $IsWindows) { throw 'Windows is required to run the Desktop test path.' }
