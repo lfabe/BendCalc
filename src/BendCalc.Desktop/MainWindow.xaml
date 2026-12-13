@@ -1,0 +1,300 @@
+<Window x:Class="BendCalc.Desktop.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="clr-namespace:BendCalc.Desktop"
+    Title="{Binding Title}" Style="{StaticResource AppWindow}" WindowStartupLocation="CenterScreen"
+    MinWidth="740" MinHeight="495" Width="1366" Height="850"
+    SizeChanged="Resized" PreviewKeyDown="KeyShortcut" Closing="ConfirmClose" GotKeyboardFocus="EditorFocused">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="#15334C" Padding="15,7">
+            <DockPanel LastChildFill="True">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" Margin="0,0,20,0">
+                    <Path Data="M 1,1 L 1,13 A 8,8 0 0 0 9,21 L 15,21 A 8,8 0 0 0 23,13 L 23,1"
+                        Stroke="#80E4D9" StrokeThickness="3" Margin="1,0,10,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="BendCalc" Foreground="White" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Button DockPanel.Dock="Right" Content="Справка · F1" Click="HelpClick" ToolTip="Поиск в автономной справке"/>
+                <WrapPanel>
+                    <Button Content="Новый" Click="NewClick" ToolTip="Новый проект · Ctrl+N"/>
+                    <Button Content="Открыть" Click="OpenClick" ToolTip="Открыть проект · Ctrl+O"/>
+                    <Button Content="Сохранить" Click="SaveClick" ToolTip="Сохранить проект · Ctrl+S"/>
+                    <Button Content="Сохранить как…" Click="CopyClick" ToolTip="Сохранить в новый файл · Ctrl+Shift+S"/>
+                    <Button Content="Из копии" Click="BackupClick" ToolTip="Восстановить предыдущее сохранение"/>
+                    <Button Content="↶" FontSize="16" Padding="9,2" ToolTip="Отменить · Ctrl+Z" AutomationProperties.Name="Отменить"
+                        IsEnabled="{Binding CanUndo}" Click="UndoClick"/>
+                    <Button Content="↷" FontSize="16" Padding="9,2" ToolTip="Повторить · Ctrl+Y" AutomationProperties.Name="Повторить"
+                        IsEnabled="{Binding CanRedo}" Click="RedoClick"/>
+                </WrapPanel>
+            </DockPanel>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Padding="14,5" Background="#E5EEF2">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="мм  ·  °     |     Автономно" Style="{StaticResource Note}"/>
+                <TextBlock Text="{Binding Title}" Style="{StaticResource Note}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+            </DockPanel>
+        </Border>
+        <TabControl x:Name="Modes" Margin="9,8,9,0">
+            <TabItem Header="Геометрия">
+                <Grid TextElement.FontWeight="Normal">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="CatalogColumn" Width="218"/>
+                        <ColumnDefinition Width="*" MinWidth="240"/>
+                        <ColumnDefinition x:Name="EditorColumn" Width="310"/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="SideCatalog" BorderBrush="{StaticResource Stroke}" BorderThickness="0,0,1,0" Padding="9">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="Каталог форм" Style="{StaticResource Heading}" Margin="6,6,0,10"/>
+                            <ListBox x:Name="FormPicker" ItemsSource="{Binding Catalog}" SelectedItem="{Binding SelectedForm, Mode=TwoWay}"
+                                AutomationProperties.Name="Каталог форм" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="48"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <ui:Sketch Width="46" Height="44" Drawing="{Binding Converter={StaticResource Preview},Mode=OneWay}"
+                                                ShowBoundary="False" ShowTangencies="False" ShowDimensions="False"
+                                                IsHitTestVisible="False" Focusable="False"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Name}" ToolTip="{Binding Id}"
+                                                Margin="9,0,0,0" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Border>
+                    <Grid Grid.Column="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*" MinHeight="95"/>
+                            <RowDefinition Height="4"/>
+                            <RowDefinition x:Name="BreakdownRow" Height="222" MinHeight="90"/>
+                        </Grid.RowDefinitions>
+                        <Border Padding="14,10,14,8">
+                            <StackPanel>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding FormVersion}" Margin="10,3,0,0" Style="{StaticResource Note}"/>
+                                    <TextBlock Text="{Binding FormName}" FontSize="18" FontWeight="SemiBold"
+                                        TextTrimming="CharacterEllipsis" ToolTip="{Binding FormName}"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite">
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                        <TextBlock x:Name="LengthResult" Text="{Binding Drawing.Length}" ToolTip="{Binding Drawing.Exact}"
+                                            Foreground="{StaticResource Accent}" FontWeight="SemiBold" FontSize="24"/>
+                                        <TextBlock Text=" мм" Foreground="{StaticResource Accent}" VerticalAlignment="Center" FontSize="16"/>
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Drawing.Status}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="Limits" Text="{Binding Drawing.Limit}" Style="{StaticResource Note}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <TextBlock Text="{Binding Drawing.Partial}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#A13F0A"
+                                    Visibility="{Binding Drawing.IsPartial, Converter={StaticResource Visibility}}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Row="1" BorderThickness="0,1" BorderBrush="{StaticResource Stroke}" Padding="10,3">
+                            <WrapPanel VerticalAlignment="Center">
+                                <Button Content="−" Width="32" ToolTip="Отдалить" AutomationProperties.Name="Отдалить" Click="ZoomOutClick"/>
+                                <Button Content="+" Width="32" ToolTip="Приблизить" AutomationProperties.Name="Приблизить" Click="ZoomInClick"/>
+                                <Button Content="Вписать" Click="FitClick" ToolTip="Вписать в окно · Home"/>
+                                <CheckBox x:Name="Axis" IsChecked="True" Content="Ось"/>
+                                <CheckBox x:Name="Outline" IsChecked="True" Content="Контур"/>
+                                <CheckBox x:Name="Contacts" IsChecked="True" Content="Касания"/>
+                                <CheckBox x:Name="Vertices" Content="Вершины"/>
+                                <CheckBox x:Name="Dimensions" IsChecked="True" Content="Размеры"/>
+                            </WrapPanel>
+                        </Border>
+                        <ui:Sketch x:Name="Diagram" Grid.Row="2" Drawing="{Binding Drawing}"
+                            AutomationProperties.Name="{Binding Drawing.AccessibleSummary}"
+                            AutomationProperties.HelpText="Колесо или плюс и минус меняют масштаб, стрелки перемещают вид, Home вписывает эскиз."
+                            ShowAxis="{Binding IsChecked, ElementName=Axis}" ShowBoundary="{Binding IsChecked, ElementName=Outline}"
+                            ShowTangencies="{Binding IsChecked, ElementName=Contacts}" ShowVertices="{Binding IsChecked, ElementName=Vertices}"
+                            ShowDimensions="{Binding IsChecked, ElementName=Dimensions}"/>
+                        <ScrollViewer Grid.Row="2" Background="#F8FBFD" VerticalScrollBarVisibility="Auto"
+                            Visibility="{Binding Drawing.HasError, Converter={StaticResource Visibility}}">
+                            <StackPanel Margin="16">
+                                <TextBlock Text="Исправьте исходные данные" Style="{StaticResource Heading}"/>
+                                <ItemsControl ItemsSource="{Binding Drawing.Diagnostics}" ItemTemplate="{StaticResource Issue}"
+                                    AutomationProperties.LiveSetting="Assertive"/>
+                                <Button Margin="0,8,0,0" Content="Справка об ошибке" HorizontalAlignment="Left" Click="HelpClick"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <GridSplitter Grid.Row="3" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" HorizontalAlignment="Stretch"
+                            Background="{StaticResource Stroke}" AutomationProperties.Name="Высота области расчёта"/>
+                        <TabControl Grid.Row="4" Margin="8,6,8,4" Visibility="{Binding Drawing.IsValid, Converter={StaticResource Visibility}}">
+                            <TabItem Header="Состав длины">
+                                <DockPanel TextElement.FontWeight="Normal">
+                                    <TextBlock DockPanel.Dock="Top" Text="{Binding Drawing.Summary}" Padding="7,5"
+                                        Foreground="{StaticResource Accent}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <ListBox ItemsSource="{Binding Drawing.Terms}" SelectionChanged="TermSelected"
+                                        AutomationProperties.Name="Вклад каждого участка">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.45*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Formula}" Style="{StaticResource Note}" Margin="4,0,8,0"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding Value}" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </DockPanel>
+                            </TabItem>
+                            <TabItem Header="Точки и габариты">
+                                <DockPanel TextElement.FontWeight="Normal">
+                                    <TextBlock DockPanel.Dock="Top" Text="{Binding Drawing.Bounds}" TextWrapping="Wrap" Padding="7,5" FontWeight="SemiBold"/>
+                                    <ListBox ItemsSource="{Binding Drawing.Terms}" SelectionChanged="TermSelected"
+                                        AutomationProperties.Name="Координаты концов и центров">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel>
+                                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Title,Mode=OneWay}"/>   <Run Text="{Binding Coordinates,Mode=OneWay}"/></TextBlock>
+                                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Note}"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </DockPanel>
+                            </TabItem>
+                        </TabControl>
+                    </Grid>
+                    <Border Grid.Column="2" BorderThickness="1,0,0,0" BorderBrush="{StaticResource Stroke}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="Parameters">
+                            <StackPanel Margin="14,9,14,14">
+                                <ComboBox x:Name="CompactCatalog" ItemsSource="{Binding Catalog}" DisplayMemberPath="Name" Visibility="Collapsed"
+                                    SelectedItem="{Binding SelectedForm, Mode=TwoWay}" AutomationProperties.Name="Каталог форм"/>
+                                <StackPanel Visibility="{Binding IsTemplate, Converter={StaticResource Visibility}}">
+                                    <TextBlock Text="Размерная база" Style="{StaticResource Heading}"/>
+                                    <ComboBox ItemsSource="{Binding Layouts}" SelectedItem="{Binding SelectedLayout,Mode=TwoWay}"
+                                        DisplayMemberPath="Name" AutomationProperties.Name="Размерная база"/>
+                                    <TextBlock Text="{Binding SelectedLayout.Hint, FallbackValue=''}" Margin="0,6" Style="{StaticResource Note}"/>
+                                    <ItemsControl ItemsSource="{Binding Dimensions}" ItemTemplate="{StaticResource Input}"/>
+                                    <Button Content="В конструктор" Click="ToChainClick" IsEnabled="{Binding Drawing.IsValid}" Margin="0,6,0,0"
+                                        ToolTip="Перенести текущую форму в отдельные редактируемые звенья"/>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding IsChain, Converter={StaticResource Visibility}}">
+                                    <TextBlock Text="Цепочка звеньев" Style="{StaticResource Heading}"/>
+                                    <CheckBox Content="Замкнутая форма" IsChecked="{Binding Closed}"/>
+                                    <WrapPanel>
+                                        <Button Content="+ Прямая" Click="AddLine" IsEnabled="{Binding CanAdd}"/>
+                                        <Button Content="+ Дуга" Click="AddArc" IsEnabled="{Binding CanAdd}"/>
+                                    </WrapPanel>
+                                    <ItemsControl ItemsSource="{Binding Links}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="5" Margin="0,6,0,0" Padding="8">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Caption}" FontWeight="SemiBold"/>
+                                                        <TextBox Text="{Binding Label,UpdateSourceTrigger=PropertyChanged}" MaxLength="80"
+                                                            AutomationProperties.Name="Метка звена" ToolTip="Метка звена" Margin="0,5"/>
+                                                        <ComboBox ItemsSource="{Binding Bases}" SelectedValuePath="Key" DisplayMemberPath="Name"
+                                                            SelectedValue="{Binding Basis}" AutomationProperties.Name="База радиуса дуги"
+                                                            Visibility="{Binding IsArc, Converter={StaticResource Visibility}}"/>
+                                                        <ContentControl Content="{Binding Size}" ContentTemplate="{StaticResource Input}"/>
+                                                        <ItemsControl ItemsSource="{Binding TurnEditors}" ItemTemplate="{StaticResource Input}"/>
+                                                        <CheckBox IsChecked="{Binding Included}" Content="В сумме"/>
+                                                        <WrapPanel>
+                                                            <Button Content="↑" Click="MoveUp" ToolTip="Переместить вверх" AutomationProperties.Name="Переместить вверх"/>
+                                                            <Button Content="↓" Click="MoveDown" ToolTip="Переместить вниз" AutomationProperties.Name="Переместить вниз"/>
+                                                            <Button Content="Копия" Click="DuplicateLink"/>
+                                                            <Button Content="Удалить" Click="DeleteLink"/>
+                                                            <Button Content="+ Прямая" Click="InsertLine" ToolTip="Вставить прямую после звена"/>
+                                                            <Button Content="+ Дуга" Click="InsertArc" ToolTip="Вставить дугу после звена"/>
+                                                        </WrapPanel>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <Border Style="{StaticResource Line}"/>
+                                <TextBlock Text="Сечение" Style="{StaticResource Heading}"/>
+                                <ComboBox ItemsSource="{Binding SectionOptions}" SelectedValue="{Binding SectionName,Mode=TwoWay}"
+                                    SelectedValuePath="Key" DisplayMemberPath="Name" AutomationProperties.Name="Форма сечения"/>
+                                <ItemsControl ItemsSource="{Binding SectionFields}" ItemTemplate="{StaticResource Input}"/>
+                                <Border Style="{StaticResource Line}"/>
+                                <CheckBox Content="Отразить от касательной" IsChecked="{Binding Mirror}"/>
+                                <CheckBox Content="Обратить обход" IsChecked="{Binding Reverse}"/>
+                                <Expander Header="Положение на плоскости" Margin="0,7">
+                                    <ItemsControl ItemsSource="{Binding PositionFields}" ItemTemplate="{StaticResource Input}"/>
+                                </Expander>
+                                <Button Content="Сбросить форму…" Click="ResetClick" Margin="0,10,0,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Расчётные методики">
+                <Grid TextElement.FontWeight="Normal">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="0.95*" MinWidth="265"/><ColumnDefinition Width="1.45*"/></Grid.ColumnDefinitions>
+                    <Border BorderThickness="0,0,1,0" BorderBrush="{StaticResource Stroke}">
+                        <DockPanel Margin="14,10">
+                            <StackPanel DockPanel.Dock="Top">
+                                <TextBlock Text="Отдельный расчёт" Style="{StaticResource Heading}"/>
+                                <ComboBox ItemsSource="{Binding Methods}" SelectedItem="{Binding ActiveMethod,Mode=TwoWay}"
+                                    AutomationProperties.Name="Методика" MaxDropDownHeight="420">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding Name}" MaxWidth="340" TextWrapping="Wrap"/></DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <WrapPanel Margin="0,8,0,4">
+                                    <Button Content="Свои данные" Click="OwnMethod"/>
+                                    <Button Content="Пример" Click="ExampleClick"/>
+                                    <Button Content="О методе" Click="MethodHelp"/>
+                                </WrapPanel>
+                                <TextBlock Text="Методика использует свои поля, а не текущий эскиз." Style="{StaticResource Note}" Margin="0,2,0,8"/>
+                            </StackPanel>
+                            <ScrollViewer x:Name="MethodEditor" VerticalScrollBarVisibility="Auto">
+                                <StackPanel Margin="0,0,9,0">
+                                    <CheckBox IsChecked="{Binding Interpolate}" Visibility="{Binding IsSpringback, Converter={StaticResource Visibility}}">
+                                        <TextBlock TextWrapping="Wrap" Text="Разрешить линейную интерполяцию между замерами"/>
+                                    </CheckBox>
+                                    <CheckBox IsChecked="{Binding WithoutAllowances}" Visibility="{Binding IsCalibration, Converter={StaticResource Visibility}}">
+                                        <TextBlock TextWrapping="Wrap" Text="Подтверждаю: длина без припусков"/>
+                                    </CheckBox>
+                                    <ItemsControl ItemsSource="{Binding MethodFields}" ItemTemplate="{StaticResource Input}"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="20,15">
+                            <TextBlock Text="{Binding ActiveMethod.Name}" Style="{StaticResource Heading}" FontSize="20"/>
+                            <TextBlock Style="{StaticResource Note}"><Run Text="{Binding ActiveMethod.Id,Mode=OneWay}"/> · <Run Text="{Binding ActiveMethod.Version,Mode=OneWay}"/></TextBlock>
+                            <Border Background="#EEF6F5" Padding="12" CornerRadius="6" Margin="0,12,0,8" AutomationProperties.LiveSetting="Polite">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Evaluation.Origin}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#794213"/>
+                                    <TextBlock Text="{Binding Evaluation.Status}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,5"/>
+                                    <ItemsControl ItemsSource="{Binding Evaluation.Values}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="0,5" ToolTip="{Binding Exact}">
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
+                                                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <ItemsControl ItemsSource="{Binding Evaluation.Diagnostics}" ItemTemplate="{StaticResource Issue}"/>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="Условия применения" Style="{StaticResource Heading}"/>
+                            <TextBlock Text="{Binding ActiveMethod.Inputs}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding ActiveMethod.Applicability}" TextWrapping="Wrap" Margin="0,6"/>
+                            <TextBlock Text="{Binding ActiveMethod.Verification}" TextWrapping="Wrap" Style="{StaticResource Note}"/>
+                            <TextBlock Text="Формулы" Style="{StaticResource Heading}" Margin="0,15,0,6"/>
+                            <TextBlock Text="{Binding ActiveMethod.Formula}" TextWrapping="Wrap" FontSize="16" FontFamily="Cambria Math"/>
+                            <TextBlock Text="{Binding ActiveMethod.Outputs}" TextWrapping="Wrap" Margin="0,6"/>
+                            <TextBlock Text="Источник и контрольный пример" Style="{StaticResource Heading}" Margin="0,14,0,6"/>
+                            <TextBlock Text="{Binding ActiveMethod.Source}" TextWrapping="Wrap" Style="{StaticResource Note}"/>
+                            <TextBlock Text="{Binding ActiveMethod.ReferenceCase}" TextWrapping="Wrap" Margin="0,8"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Раскрой">
+                <ui:CuttingView DataContext="{Binding Cutting}"/>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

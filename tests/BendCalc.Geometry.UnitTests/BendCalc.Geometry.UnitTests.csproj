@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/BendCalc.Geometry/BendCalc.Geometry.csproj" />
+    <None Include="../../docs/geometry-oracles.csv" Link="geometry-oracles.csv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

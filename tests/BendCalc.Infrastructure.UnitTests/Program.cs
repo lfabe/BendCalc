@@ -17,6 +17,7 @@ try
     var second = store.Save(path, first, newDraft.RootElement);
     Equal(2L, second.Revision);
     Equal(first.Fingerprint, store.ReadBackup(path).Fingerprint);
+    Equal(true, store.ReadBackup(path).BackupIdentityVerified);
     Equal("50", store.Open(path).Data.GetProperty("dimensions").GetProperty("H").GetString());
     Throws<ProjectConflictException>(() => store.Save(path, first, draft.RootElement));
     Throws<ProjectConflictException>(() => store.Create(path, Guid.NewGuid(), draft.RootElement));
@@ -31,6 +32,12 @@ try
     File.WriteAllBytes(path + ".bak", foreignBackup);
     Throws<ProjectConflictException>(() => store.Save(path, second, draft.RootElement));
     if (!File.ReadAllBytes(path + ".bak").SequenceEqual(foreignBackup)) throw new Exception("Foreign backup changed during save.");
+    var sameIdOtherBranch = Path.Combine(folder.FullName, "fork.bcproj");
+    store.Create(sameIdOtherBranch, id, newDraft.RootElement);
+    var forkedBytes = File.ReadAllBytes(sameIdOtherBranch);
+    File.WriteAllBytes(path + ".bak", forkedBytes);
+    Throws<ProjectConflictException>(() => store.Save(path, second, draft.RootElement));
+    if (!File.ReadAllBytes(path + ".bak").SequenceEqual(forkedBytes)) throw new Exception("Another branch backup changed.");
     File.Delete(path + ".bak");
     store.Save(path, second, draft.RootElement);
     var dup = Path.Combine(folder.FullName, "dup.bcproj");
@@ -39,7 +46,7 @@ try
     File.WriteAllText(dup, """{"schemaVersion":999,"projectId":"12345678-1234-1234-1234-123456789012","revision":1,"data":{}}""");
     Throws<UnsupportedProjectVersionException>(() => store.Open(dup));
     const string envelope = """{"schemaVersion":2,"projectId":"12345678-1234-1234-1234-123456789012","revision":1,"data":""";
-    foreach (var invalidBody in new[] { """{"a":"\uD800"}}""", """{"\uD800":1}}""", """{},"unknown":"preserve me"}""" })
+    foreach (var invalidBody in new[] { """{"a":"\uD800"}}""", """{"a":1e-400}}""", """{"\uD800":1}}""", """{},"unknown":"preserve me"}""" })
     {
         File.WriteAllText(dup, envelope + invalidBody);
         var invalidSource = File.ReadAllBytes(dup);
@@ -66,6 +73,7 @@ try
     File.WriteAllText(path, "corrupt");
     Throws<FormatException>(() => store.Open(path));
     Equal(second.Fingerprint, store.ReadBackup(path).Fingerprint);
+    Equal(false, store.ReadBackup(path).BackupIdentityVerified);
     File.Copy(legacy, migratedPath + ".bak");
     Throws<ProjectConflictException>(() => store.ReadBackup(migratedPath));
     var recoveryPath = Path.Combine(folder.FullName, ".скоба.bcproj.recovery." + Guid.NewGuid().ToString("N") + ".bcproj");

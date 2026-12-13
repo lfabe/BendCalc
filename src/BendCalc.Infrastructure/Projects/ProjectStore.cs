@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace BendCalc.Infrastructure.Projects;
 
-public sealed record ProjectSnapshot(Guid ProjectId, long Revision, int SourceSchemaVersion, string Fingerprint, JsonElement Data);
+public sealed record ProjectSnapshot(Guid ProjectId, long Revision, int SourceSchemaVersion, string Fingerprint, JsonElement Data, string? ParentFingerprint = null, bool? BackupIdentityVerified = null);
 public sealed class ProjectConflictException(string message) : IOException(message);
 public sealed class UnsupportedProjectVersionException(string message) : IOException(message);
 
@@ -33,9 +33,9 @@ public sealed class ProjectStore
         try { current = Decode(ReadBounded(full)); }
         catch (FileNotFoundException) { }
         catch (FormatException) { }
-        if (current is not null && (current.ProjectId != backup.ProjectId || backup.SourceSchemaVersion != current.SourceSchemaVersion || backup.Revision >= current.Revision))
-            throw new ProjectConflictException("Резервная копия не соответствует действующей ревизии проекта.");
-        return backup;
+        if (current is null) return backup with { BackupIdentityVerified = false };
+        if (!IsParent(backup, current)) throw new ProjectConflictException("Резервная копия не соответствует истории действующей ревизии проекта.");
+        return backup with { BackupIdentityVerified = true };
     }
 
     public IReadOnlyList<string> ListRecoveryCopies(string path)
@@ -102,6 +102,7 @@ public sealed class ProjectStore
                     writer.WriteNumber("schemaVersion", CurrentSchemaVersion);
                     writer.WriteString("projectId", id);
                     writer.WriteNumber("revision", revision);
+                    if (previous is not null) writer.WriteString("parentSha256", previous.Fingerprint);
                     writer.WritePropertyName("data");
                     data.WriteTo(writer);
                     writer.WriteEndObject();
@@ -163,8 +164,7 @@ public sealed class ProjectStore
             try
             {
                 var backup = Decode(ReadBounded(path));
-                if (backup.ProjectId == previous.ProjectId && backup.SourceSchemaVersion == previous.SourceSchemaVersion &&
-                    backup.Revision < previous.Revision) return;
+                if (IsParent(backup, previous)) return;
             }
             catch (FormatException) { }
             catch (UnsupportedProjectVersionException) { }
@@ -179,6 +179,11 @@ public sealed class ProjectStore
             (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0))
             throw new ProjectConflictException("Путь проекта или его служебного файла является ссылкой.");
     }
+
+    private static bool IsParent(ProjectSnapshot backup, ProjectSnapshot current) =>
+        backup.ProjectId == current.ProjectId && backup.SourceSchemaVersion == current.SourceSchemaVersion &&
+        backup.Revision == current.Revision - 1 && current.ParentFingerprint is not null &&
+        StringComparer.OrdinalIgnoreCase.Equals(backup.Fingerprint, current.ParentFingerprint);
 
     private static bool Matches(string path, ProjectSnapshot previous)
     {
@@ -238,7 +243,8 @@ public sealed class ProjectStore
                 throw new UnsupportedProjectVersionException($"Неподдерживаемая версия проекта: {version}.");
             var payloadName = version == 1 ? "draft" : "data";
             foreach (var property in root.EnumerateObject())
-                if (property.Name is not ("schemaVersion" or "projectId" or "revision") && property.Name != payloadName)
+                if (property.Name is not ("schemaVersion" or "projectId" or "revision") && property.Name != payloadName &&
+                    (version != CurrentSchemaVersion || property.Name != "parentSha256"))
                     throw new FormatException("Неизвестное поле оболочки проекта; файл не будет перезаписан.");
             if (!root.TryGetProperty("projectId", out var projectId) || projectId.ValueKind != JsonValueKind.String ||
                 !projectId.TryGetGuid(out var id) || id == Guid.Empty ||
@@ -247,7 +253,14 @@ public sealed class ProjectStore
                 !root.TryGetProperty(payloadName, out var data) ||
                 data.ValueKind != JsonValueKind.Object)
                 throw new FormatException("В проекте отсутствуют корректные идентификатор, ревизия или данные.");
-            return new ProjectSnapshot(id, revision, version, Convert.ToHexString(SHA256.HashData(bytes)), data.Clone());
+            string? parent = null;
+            if (root.TryGetProperty("parentSha256", out var parentHash))
+            {
+                parent = parentHash.ValueKind == JsonValueKind.String ? parentHash.GetString() : null;
+                if (parent is not { Length: 64 } || !parent.All(Uri.IsHexDigit) || revision < 2)
+                    throw new FormatException("Неверный отпечаток предшествующей ревизии.");
+            }
+            return new ProjectSnapshot(id, revision, version, Convert.ToHexString(SHA256.HashData(bytes)), data.Clone(), parent);
         }
         catch (Exception ex) when (ex is JsonException or DecoderFallbackException)
         {
@@ -279,8 +292,18 @@ public sealed class ProjectStore
             try { _ = element.GetString(); }
             catch (InvalidOperationException ex) { throw new FormatException("Недопустимый символ в значении проекта.", ex); }
         }
-        else if (element.ValueKind == JsonValueKind.Number &&
-            (!element.TryGetDouble(out var number) || !double.IsFinite(number)))
-            throw new FormatException("Проект содержит неконечное число.");
+        else if (element.ValueKind == JsonValueKind.Number)
+        {
+            if (!element.TryGetDouble(out var number) || !double.IsFinite(number) || double.IsSubnormal(number))
+                throw new FormatException("Число проекта вне представимого диапазона.");
+            if (number == 0)
+            {
+                var raw = element.GetRawText();
+                var marker = raw.IndexOfAny(['e', 'E']);
+                var significand = marker < 0 ? raw : raw[..marker];
+                if (significand.Any(d => d is >= '1' and <= '9'))
+                    throw new FormatException("Число проекта слишком мало для надёжного чтения.");
+            }
+        }
     }
 }

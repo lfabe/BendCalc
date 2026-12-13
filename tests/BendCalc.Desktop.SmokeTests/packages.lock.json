@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0-windows7.0": {
+      "bendcalc.calculations": {
+        "type": "Project"
+      },
+      "bendcalc.desktop": {
+        "type": "Project",
+        "dependencies": {
+          "BendCalc.Calculations": "[1.0.0, )",
+          "BendCalc.Geometry": "[1.0.0, )",
+          "BendCalc.Infrastructure": "[1.0.0, )",
+          "BendCalc.Optimization": "[1.0.0, )"
+        }
+      },
+      "bendcalc.geometry": {
+        "type": "Project"
+      },
+      "bendcalc.infrastructure": {
+        "type": "Project"
+      },
+      "bendcalc.optimization": {
+        "type": "Project"
+      }
+    }
+  }
+}
