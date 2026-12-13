@@ -1,0 +1,37 @@
+[CmdletBinding()]
+param(
+    [switch]$IncludeDesktop,
+    [string]$Configuration = 'Release'
+)
+
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+function Invoke-DotNet {
+    & dotnet @args
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet $($args -join ' ') failed with exit $LASTEXITCODE"
+    }
+}
+function Run-Checks([string]$Project) {
+    if (-not (Test-Path -LiteralPath $Project -PathType Leaf)) {
+        throw "Required test project missing: $Project"
+    }
+    Invoke-DotNet restore $Project --locked-mode
+    Invoke-DotNet run --project $Project --configuration $Configuration --no-restore
+}
+Push-Location -LiteralPath $repo
+try {
+    Invoke-DotNet --version
+    foreach ($test in @(
+        'tests/BendCalc.Calculations.UnitTests/BendCalc.Calculations.UnitTests.csproj',
+        'tests/BendCalc.Geometry.UnitTests/BendCalc.Geometry.UnitTests.csproj',
+        'tests/BendCalc.Infrastructure.UnitTests/BendCalc.Infrastructure.UnitTests.csproj',
+        'tests/BendCalc.Optimization.UnitTests/BendCalc.Optimization.UnitTests.csproj'
+    )) { Run-Checks $test }
+    if ($IncludeDesktop) {
+        if (-not $IsWindows) { throw 'Windows is required to run the Desktop test path.' }
+        Run-Checks 'tests/BendCalc.Desktop.SmokeTests/BendCalc.Desktop.SmokeTests.csproj'
+    }
+} finally {
+    Pop-Location
+}
