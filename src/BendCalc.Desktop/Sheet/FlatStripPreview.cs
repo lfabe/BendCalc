@@ -23,8 +23,8 @@ public sealed class FlatStripPreview : FrameworkElement
         var font=new Typeface("Segoe UI");
         var dpi=VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var ink=Brushes.DarkSlateGray;
-        var label=new FormattedText($"Развёртка: {Numbers.Display(r.FlatLengthMm)} мм. "+(r.WidthMm is double w
-            ?$"Ширина {Numbers.Display(w)} мм показана условно.":"Ширина не задана."),culture,FlowDirection.LeftToRight,font,12,ink,dpi)
+        var label=new FormattedText($"Развёртка: {OutputUnits.Length(r.FlatLengthMm).Display}. "+(r.WidthMm is double w
+            ?$"Ширина {OutputUnits.Length(w).Display} показана условно.":"Ширина не задана."),culture,FlowDirection.LeftToRight,font,12,ink,dpi)
         { MaxTextWidth=Math.Max(1,ActualWidth-30), Trimming=TextTrimming.CharacterEllipsis,MaxLineCount=1 };
         dc.DrawText(label,new(14,2));
         var width=ActualWidth-28;

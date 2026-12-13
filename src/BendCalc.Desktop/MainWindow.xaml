@@ -27,10 +27,14 @@
                 </WrapPanel>
             </DockPanel>
         </Border>
-        <Border DockPanel.Dock="Bottom" Padding="14,5" Background="#E5EEF2">
+        <Border DockPanel.Dock="Bottom" Padding="14,3" Background="#E5EEF2">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Right" Text="мм  ·  °     |     Автономно" Style="{StaticResource Note}"/>
-                <TextBlock Text="{Binding Title}" Style="{StaticResource Note}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                <Button x:Name="OutputButton" DockPanel.Dock="Right" Content="{Binding OutputCaption}" Click="OutputClick"
+                    Margin="12,0,0,0" Padding="9,2" MinHeight="25" ToolTip="Единицы и округление итогов · Ctrl+U"/>
+                <TextBlock DockPanel.Dock="Right" Text="Ввод: мм · °    |    Автономно" Margin="12,0,0,0"
+                    VerticalAlignment="Center" Style="{StaticResource Note}"/>
+                <TextBlock Text="{Binding Title}" Style="{StaticResource Note}" VerticalAlignment="Center"
+                    TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
             </DockPanel>
         </Border>
         <TabControl x:Name="Modes" Margin="9,8,9,0">
@@ -79,17 +83,21 @@
                                     <TextBlock Text="{Binding FormName}" FontSize="18" FontWeight="SemiBold"
                                         TextTrimming="CharacterEllipsis" ToolTip="{Binding FormName}"/>
                                 </DockPanel>
-                                <DockPanel Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite">
-                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                                        <TextBlock x:Name="LengthResult" Text="{Binding Drawing.Length}" ToolTip="{Binding Drawing.Exact}"
-                                            Foreground="{StaticResource Accent}" FontWeight="SemiBold" FontSize="24"/>
-                                        <TextBlock Text=" мм" Foreground="{StaticResource Accent}" VerticalAlignment="Center" FontSize="16"/>
-                                    </StackPanel>
+                                <Grid Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="11*"/>
+                                        <ColumnDefinition Width="10*"/>
+                                    </Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Drawing.Status}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                         <TextBlock x:Name="Limits" Text="{Binding Drawing.Limit}" Style="{StaticResource Note}"/>
                                     </StackPanel>
-                                </DockPanel>
+                                    <Viewbox Grid.Column="1" StretchDirection="DownOnly" Stretch="Uniform" Margin="6,0,0,0"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <TextBlock x:Name="LengthResult" Text="{Binding Drawing.Length}" ToolTip="{Binding Drawing.Exact}"
+                                            Foreground="{StaticResource Accent}" FontWeight="SemiBold" FontSize="24"/>
+                                    </Viewbox>
+                                </Grid>
                                 <TextBlock Text="{Binding Drawing.Partial}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#A13F0A"
                                     Visibility="{Binding Drawing.IsPartial, Converter={StaticResource Visibility}}"/>
                             </StackPanel>

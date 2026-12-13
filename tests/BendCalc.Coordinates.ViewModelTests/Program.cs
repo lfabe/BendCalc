@@ -1,4 +1,5 @@
 using BendCalc.Desktop.Coordinates;
+using BendCalc.Desktop.Presentation;
 using BendCalc.Geometry;
 using BendCalc.Infrastructure.Projects;
 using System.Globalization;
@@ -46,6 +47,35 @@ try
     json["SchemaVersion"]=1;
     json["Example"]!["Steps"]![0]!.AsObject().Remove("Included");
     Throws<FormatException>(()=>CoordinateWorkspace.ReadTemplate(JsonSerializer.SerializeToElement(json)));
+    var initialLength = control.Model.Length;
+    var format=new OutputFormat(OutputLengthUnit.Inch,OutputAngleUnit.Radian,OutputMassUnit.Gram,3,OutputSeparator.Point);
+    var rounded=format.Length(initialLength);
+    Equal(initialLength,rounded.InternalValue);
+    Equal("8.144 дюйм",rounded.Display);
+    Equal("1.571 рад",format.Angle(Math.PI/2).Display);
+    Equal("1230.000 г",format.Mass(1.23).Display);
+    Equal("100.000 дюйм²",format.Area(64516).Display);
+    Equal("2,540 см",(format with{LengthUnit=OutputLengthUnit.Centimeter,Separator=OutputSeparator.Comma}).Length(25.4).Display);
+    Equal("0.000 г",format.Mass(-1e-11).Display);
+    Equal("38.250",format.Scalar(38.25,"").Display);
+    Equal("18.250 кН",format.Scalar(18.25,"кН").Display);
+    var displayCopy=CoordinateWorkspace.ReadProject(JsonSerializer.SerializeToElement(app with { DisplaySnapshot=rounded },CoordinateWorkspace.Json));
+    Equal(rounded,displayCopy.DisplaySnapshot!);
+    Equal(app.SavedLength,displayCopy.SavedLength);
+    Near(initialLength,CoordinateWorkspace.Evaluate(displayCopy.Template!,displayCopy.Overrides).Model!.Length);
+    Check(format.Mass(double.MaxValue) is { ConvertedValue:null, RoundedValue:null, InternalValue:double.MaxValue });
+    Check(format.Length(double.Epsilon) is { ConvertedValue:null, RoundedValue:null, InternalValue:double.Epsilon });
+    Throws<ArgumentException>(()=>(format with { DecimalPlaces=11 }).Length(1));
+    int changes=0;
+    void Notice()=>changes++;
+    OutputUnits.Changed+=Notice;
+    OutputUnits.Choose(format);
+    OutputUnits.Choose(format with{});
+    Check(changes==1 && OutputUnits.Length(initialLength)==rounded);
+    var before=CoordinateWorkspace.Evaluate(reopen.Template!,reopen.Overrides).Model!;
+    Equal(initialLength,before.Length);
+    OutputUnits.Choose(OutputFormat.Default);
+    OutputUnits.Changed-=Notice;
     Console.WriteLine("PASS: exact expression integration, wrong inputs fail, local catalog revisions, stale conflicts, round-trip snapshot.");
 }
 finally { folder.Delete(recursive:true); }

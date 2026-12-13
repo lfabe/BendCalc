@@ -46,7 +46,7 @@ public sealed class CoordinateWindow : Window
     private CoordinateTemplateSnapshot? exactTemplate;
     private CoordinateArchiveEntry? catalogEntry;
     private ProjectSnapshot? project;
-    private string projectPath="", clean="";
+    private string projectPath="", clean="", pinnedDefinitionKey="";
     private Guid draftId=Guid.NewGuid();
     private bool updating;
 
@@ -308,6 +308,7 @@ public sealed class CoordinateWindow : Window
             foreach(var b in t?.Bindings??[]) bindings.Add(new() { Name=b.Name,Field=b.Field,Step=b.StepId??"",AtStart=b.AtStart });
             overrides.Clear();
             foreach(var o in row) overrides.Add(new() { Name=o.Name,Expression=o.Expression });
+            pinnedDefinitionKey=t is null?"":DefinitionKey();
             ResetDisplay();
         }
         finally { updating=false; }
@@ -329,7 +330,7 @@ public sealed class CoordinateWindow : Window
             var t=template?DefinitionForProject(r):null;
             var rows=template?ReadOverrides():[];
             var calc=t is null?CoordinateSolver.Solve(r):CoordinateWorkspace.Evaluate(t,rows);
-            ShowWithReport(new(CoordinateWorkspace.ProjectFormat,r,t,rows,null,false,CoordinateWorkspace.Version),calc);
+            ShowWithReport(new(CoordinateWorkspace.ProjectFormat,t?.Example??r,t,rows,null,false,CoordinateWorkspace.Version),calc);
         });
     }
     private void Show(GeometryOutcome r)
@@ -340,8 +341,8 @@ public sealed class CoordinateWindow : Window
         export!.IsEnabled=r.Model is { IsPartial:false };
         results.ItemsSource=drawing.Diagnostics.Select(x=>x.FullText).Concat(drawing.Terms.Select(x=>x.Title+" · "+x.Value+" · "+x.Coordinates)).ToArray();
         status.Text=model is null?"Расчёт недействителен. См. диагностику.":model.IsPartial
-            ?$"Частично: {Numbers.Display(model.IncludedLength)} мм включено. Это не длина заготовки."
-            :$"Осевая длина {Numbers.Display(model.Length,6)} мм. Припуски не входят.";
+            ?$"Частично: {OutputUnits.Length(model.IncludedLength).Display} включено. Это не длина заготовки."
+            :$"Осевая длина {OutputUnits.Length(model.Length).Display}. Припуски не входят.";
         tabs.SelectedItem=display;
     }
 
@@ -374,7 +375,7 @@ public sealed class CoordinateWindow : Window
             var version=prior is null?1:checked(prior.Snapshot.Version+1);
             var draft=ReadTemplate(ReadRequest(),id,version);
             var saved=archive.Publish(draft,prior);
-            catalogEntry=saved; exactTemplate=saved.Snapshot;
+            catalogEntry=saved; exactTemplate=saved.Snapshot; pinnedDefinitionKey=DefinitionKey();
             status.Text=$"Шаблон «{saved.Snapshot.Name}» сохранён в локальном каталоге, версия {version}. Проекты не изменены.";
         });
     }
@@ -459,8 +460,9 @@ public sealed class CoordinateWindow : Window
             var rows=ReadOverrides();
             if(snap is null && rows.Length!=0)throw new ArgumentException("Переопределения требуют шаблона.");
             var calculated=snap is null?CoordinateSolver.Solve(request):CoordinateWorkspace.Evaluate(snap,rows);
-            var saved=new CoordinateSaved(CoordinateWorkspace.ProjectFormat,request,snap,rows,
-                SaveLength(calculated.Model),calculated.Model?.IsPartial==true,CoordinateWorkspace.Version);
+            var saved=new CoordinateSaved(CoordinateWorkspace.ProjectFormat,snap?.Example??request,snap,rows,
+                SaveLength(calculated.Model),calculated.Model?.IsPartial==true,CoordinateWorkspace.Version,
+                calculated.Model is { } m?OutputUnits.Length(m.IsPartial?m.IncludedLength:m.Length):null);
             var target=projectPath;
             if(forceCopy||project is null||target=="")
             {
@@ -470,19 +472,17 @@ public sealed class CoordinateWindow : Window
             }
             var data=JsonSerializer.SerializeToElement(saved,CoordinateWorkspace.Json);
             project=forceCopy?store.Create(target,Guid.NewGuid(),data):store.Save(target,project!,data);
-            projectPath=target;clean=KeyState(); exactTemplate=snap; draftId=Guid.NewGuid();
+            projectPath=target;clean=KeyState(); exactTemplate=snap;
+            pinnedDefinitionKey=snap is null?"":DefinitionKey();
+            draftId=Guid.NewGuid();
             status.Text=$"Ревизия {project.Revision} сохранена: {Path.GetFileName(target)}.";
         });
     }
 
     private CoordinateTemplateSnapshot DefinitionForProject(CoordinateRequest request)
     {
-        var pinned=exactTemplate;
-        var draft=ReadTemplate(request,pinned?.Id??draftId,pinned?.Version??1);
-        if(pinned is not null && JsonSerializer.Serialize(pinned,CoordinateWorkspace.Json)!=
-           JsonSerializer.Serialize(draft,CoordinateWorkspace.Json))
-            return draft with { Id=draftId,Version=1 };
-        return draft;
+        if(exactTemplate is { } pinned && DefinitionKey()==pinnedDefinitionKey) return pinned;
+        return ReadTemplate(request,draftId,1);
     }
 
     private static string? SaveLength(GeometryModel? m)=>m is null?null:
@@ -522,9 +522,10 @@ public sealed class CoordinateWindow : Window
         foreach(var g in new[]{stepGrid,pinGrid,parameterGrid,bindingGrid,overridesGrid})
         { g.CommitEdit(DataGridEditingUnit.Cell,true);g.CommitEdit(DataGridEditingUnit.Row,true); }
     }
-    private string KeyState()=>JsonSerializer.Serialize(new { Inputs=inputs.Values.Select(b=>b.Text).ToArray(),
+    private string DefinitionKey()=>JsonSerializer.Serialize(new { Inputs=inputs.Values.Select(b=>b.Text).ToArray(),
         Section=section.SelectedIndex,Mirror=mirror.SelectedIndex,Reverse=reverse.IsChecked,Close=close.IsChecked,
-        Steps=steps,Pins=pins,Parameters=parameters,Bindings=bindings,Overrides=overrides });
+        Steps=steps,Pins=pins,Parameters=parameters,Bindings=bindings });
+    private string KeyState()=>JsonSerializer.Serialize(new { Definition=DefinitionKey(),Overrides=overrides });
     private bool CanLeave()
     {
         Commit();

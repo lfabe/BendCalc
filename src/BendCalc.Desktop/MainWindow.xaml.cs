@@ -19,6 +19,13 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = workspace;
+        // Only a successfully adopted project controls the independent calculation windows.
+        OutputUnits.Choose(workspace.DisplayUnits);
+        workspace.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is null or "" or nameof(Workspace.DisplayUnits))
+                OutputUnits.Choose(workspace.DisplayUnits);
+        };
         Diagram.EditRequested += EditDimension;
         BlankPanel.Transferred += () => Modes.SelectedItem = CutTab;
         BatchPanel.Transferred += () => Modes.SelectedItem = CutTab;
@@ -65,6 +72,7 @@ public partial class MainWindow : Window
                 ReportWindow.OpenFor(this, workspace.Spatial.Sheet); break;
             case Key.P when Modes.SelectedItem == ToolsTab:
                 ReportWindow.OpenFor(this, workspace.MethodSheet); break;
+            case Key.U: ShowOutput(); break;
             case Key.N: NewProject(); break;
             case Key.O: OpenProject(false); break;
             case Key.S: SaveProject(false); break;
@@ -73,6 +81,14 @@ public partial class MainWindow : Window
             default: return;
         }
         e.Handled = true;
+    }
+
+    private void OutputClick(object sender, RoutedEventArgs e) => ShowOutput();
+    private void ShowOutput()
+    {
+        var draft = new OutputPreferences(workspace.DisplayUnits);
+        if (new OutputWindow(draft) { Owner = this }.ShowDialog() == true)
+            workspace.ChooseOutput(draft.Value);
     }
 
     private void NewClick(object sender, RoutedEventArgs e) => NewProject();

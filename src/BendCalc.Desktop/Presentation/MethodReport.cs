@@ -42,6 +42,7 @@ public sealed partial class Workspace
         }
 
         var issues = view.Diagnostics.Select(n => new ReportItem($"{n.Code} · {n.Target}", n.Reason + "\n" + n.Hint)).ToList();
+        issues.Add(DisplayUnits.Explanation());
         issues.Add(new("Происхождение", view.Origin));
         issues.Add(new("Применимость", card.Verification));
         if (sketch?.ProjectionNote is string note) issues.Add(new("Чтение эскиза", note));
@@ -49,10 +50,12 @@ public sealed partial class Workspace
         else issues.Add(new("Эскиз", "Отдельная методика не использует текущую деталь или геометрию другого расчёта."));
         var origin = source.IsExample ? "Демонстрационные данные" : "Данные пользователя";
         var status = valid ? origin + " · " + view.Status : "Недействительный расчёт · " + origin;
+        var results = view.Values.Select(o => new ReportItem(o.Label, o.Exact)).ToList();
+        foreach (var value in view.Values) results.AppendView(value.Label, value.Reading(DisplayUnits));
+        if (!valid) results.Add(new("Результат", "Отсутствует. См. диагностику."));
         return new(identity, status, date, typeof(Workspace).Assembly.GetName().Version?.ToString(3) ?? "Не определена",
             sketch, inputs, new($"{card.Name} · {card.Id}", card.Version, MethodSource, card.Applicability), steps,
-            valid ? view.Values.Select(o => new ReportItem(o.Label, o.Exact)).ToArray()
-                : [new("Результат", "Отсутствует. См. диагностику.")], issues)
+            results, issues)
         {
             ResultsTitle = "Результаты расчёта",
             SketchUnavailableNote = WindingCalculation.All.Contains(card) ? null : "Для этой методики эскиз не предусмотрен.",

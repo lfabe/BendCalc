@@ -63,6 +63,12 @@ public sealed partial class TubeWorkspace
         mass.Add(new("Площадь сечения", Value(Stock?.SectionAreaMm2, "мм²")));
         mass.Add(new("Масса детали", Value(Stock?.ProductMassKg, "кг")));
         mass.Add(new("Масса с припусками", Value(Stock?.BlankMassKg, "кг")));
+        if (Geometry?.TotalLengthMm is double length) totals.AppendView("Ось", output.Length(length));
+        if (Stock?.BlankLengthMm is double blank) totals.AppendView("С припусками", output.Length(blank));
+        if (Stock?.SectionAreaMm2 is double area) mass.AppendView("Площадь", output.Area(area));
+        if (Stock?.ProductMassKg is double product) mass.AppendView("Масса детали", output.Mass(product));
+        if (Stock?.BlankMassKg is double weight) mass.AppendView("Масса с припусками", output.Mass(weight));
+        warnings.Add(output.Explanation());
         var report = new CalculationReport(identity, Status, DateTimeOffset.Now,
             typeof(Workspace).Assembly.GetName().Version?.ToString(3) ?? "Не определена", sketch, inputs,
             new("Пространственная ось · " + Method, TubeDraft.CurrentVersion,

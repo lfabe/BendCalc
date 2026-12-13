@@ -114,6 +114,11 @@ public sealed partial class Workspace
 
     private JsonElement Audit()
     {
+        var tools = state.Tools.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x =>
+        {
+            var card = Methods.Single(m => m.Id == x.Key);
+            return (card, result: MethodPresenter.Run(card, x.Value));
+        }).ToArray();
         var archive = new Dictionary<string, object>
         {
         ["geometry"] = new
@@ -122,10 +127,9 @@ public sealed partial class Workspace
             straightMm = Drawing.Model?.StraightLength, arcMm = Drawing.Model?.ArcLength,
             issues = Drawing.Diagnostics
         },
-        ["methods"] = state.Tools.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x =>
+        ["methods"] = tools.Select(tool =>
         {
-            var card = Methods.Single(m => m.Id == x.Key);
-            var result = MethodPresenter.Run(card, x.Value);
+            var (card, result) = tool;
             return new
             {
                 card.Id, card.Version, Source = result.ResolvedSource ?? card.Source, result.Status, result.IsExample,
@@ -133,6 +137,29 @@ public sealed partial class Workspace
             };
         })
         };
+        if (state.Presentation is { } format)
+        {
+            OutputReading? L(double? x) => x is double n ? format.Length(n) : null;
+            OutputReading? M(double? x) => x is double n ? format.Mass(n) : null;
+            OutputReading? A(double? x) => x is double n ? format.Area(n) : null;
+            // Exact values remain in the independent engineering sections. Batch rows
+            // share one format, so store their text by row ID without duplicating full DTOs.
+            archive["display"] = new
+            {
+                format, axis = L(Drawing.Model?.Length), included = L(Drawing.Model?.IncludedLength),
+                blank = L(Blank.Result?.BlankLengthMm), area = A(Blank.Result?.SectionAreaMm2),
+                productMass = M(Blank.Result?.ProductMassKg), blankMass = M(Blank.Result?.BlankMassKg),
+                methods = tools.Select(t => new { t.card.Id, values = t.result.Values.Select(v => v.Reading(format)) }),
+                spatial = new { axis = L(Spatial.Geometry?.TotalLengthMm), blank = L(Spatial.Stock?.BlankLengthMm),
+                    area = A(Spatial.Stock?.SectionAreaMm2), productMass = M(Spatial.Stock?.ProductMassKg),
+                    blankMass = M(Spatial.Stock?.BlankMassKg) },
+                rows = Batch.Rows.Select(row => new
+                {
+                    row.Uid, blank = L(row.Blank?.BlankLengthMm)?.RoundedText,
+                    mass = M(row.Blank?.BlankMassKg)?.RoundedText
+                })
+            };
+        }
         if (state.Tube != null)
         {
             var tube = Spatial.Geometry;
@@ -205,6 +232,8 @@ public sealed partial class Workspace
         if (file.FormatId != DesktopFormat || file.LengthUnit != "mm" || file.InputAngles != "deg" ||
             file.Archive.ValueKind != JsonValueKind.Object) throw Invalid();
         var draft = file.Draft;
+        try { draft.Presentation?.Validate(); }
+        catch (ArgumentException ex) { throw new FormatException("Повреждены настройки формата результатов.", ex); }
         if (draft.Identity != null) ValidateIdentity(draft.Identity);
         if (draft.Tube != null && draft.Tube.Version != TubeDraft.CurrentVersion)
             throw new ArchiveException("BC-016. Версия пространственной геометрии не поддерживается.",

@@ -8,6 +8,7 @@ using BendCalc.Desktop;
 using BendCalc.Desktop.Coordinates;
 using BendCalc.Desktop.Profiles;
 using BendCalc.Desktop.Sheet;
+using BendCalc.Desktop.Presentation;
 
 static class Program
 {
@@ -30,6 +31,7 @@ static class Program
         Check(sheet.FindName("Strip") is FlatStripPreview { ActualWidth:>100,ActualHeight:>20,Result:not null },
             "Valid flat preview not laid out.");
         sheet.Close();
+        OutputUnits.Choose(new(DecimalPlaces:6));
         var coordinates=context.Open(new CoordinateWindow());
         Click(coordinates,"Построить по координатам");
         Check(Children<TextBlock>(coordinates).Any(t=>t.Text.Contains("198,849556",StringComparison.Ordinal)),
@@ -40,12 +42,18 @@ static class Program
         Check(Children<TextBlock>(coordinates).Any(t=>t.Text.Contains("198,849556",StringComparison.Ordinal)),
             "Template execution diverges from the sample.");
         coordinates.Close();
-        var profiles=context.Open(new ProfileWindow());
-        Check(profiles.FindName("Versions") is ListBox { IsLoaded:true },"Local version catalog did not load.");
-        Click(profiles,"Рассчитать образцы");
-        Check(profiles.FindName("Status") is TextBlock t&&t.Text.Contains("Добавьте образец",StringComparison.Ordinal),
-            "Empty sample did not provide corrective guidance.");
-        profiles.Close();
+        OutputUnits.Choose(OutputFormat.Default);
+        var archive=Directory.CreateTempSubdirectory("BendCalc-QA-Profiles-");
+        try
+        {
+            var profiles=context.Open(new ProfileWindow(archive.FullName));
+            Check(profiles.FindName("Versions") is ListBox { IsLoaded:true,Items.Count:0 },"New synthetic version catalog did not load.");
+            Click(profiles,"Рассчитать образцы");
+            Check(profiles.FindName("Status") is TextBlock t&&t.Text.Contains("Добавьте образец",StringComparison.Ordinal),
+                "Empty sample did not provide corrective guidance.");
+            profiles.Close();
+        }
+        finally { archive.Delete(recursive:true); }
         listener.Flush();
         Check(trace.ToString().Length==0,"WPF binding errors: "+trace);
         Console.WriteLine("PASS: Windows STA sheet, coordinate and profile workspaces render and run.");

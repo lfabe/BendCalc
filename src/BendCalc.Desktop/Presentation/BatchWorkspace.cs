@@ -15,6 +15,13 @@ public sealed partial class BatchWorkspace : Observable
     private BatchRow? selected;
     private string query = "", filter = "all";
     private IReadOnlyDictionary<string, string> units = ImmutableDictionary<string, string>.Empty;
+    internal OutputFormat Units { get; private set; } = OutputFormat.Default;
+    internal void SetFormat(OutputFormat value)
+    {
+        if (value == Units) return;
+        Units = value;
+        foreach (var row in Rows) row.UpdateFormat();
+    }
     internal BatchPattern Pattern => draft.Template;
     internal IGeometryBuilder Geometry { get; }
     internal ExpressionEngine Expressions { get; } = new();

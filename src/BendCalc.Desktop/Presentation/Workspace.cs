@@ -10,11 +10,11 @@ namespace BendCalc.Desktop.Presentation;
 
 internal sealed record WorkspaceData(PartDraft Part, string SelectedTool,
     ImmutableDictionary<string, MethodDraft> Tools, CutDraft? Cut = null, BlankDraft? Blank = null, BatchDraft? Batch = null,
-    ReportIdentity? Identity = null, TubeDraft? Tube = null)
+    ReportIdentity? Identity = null, TubeDraft? Tube = null, OutputFormat? Presentation = null)
 {
     internal static WorkspaceData Initial() => new(
         PartDraft.New(TemplateCatalog.All.Single(f => f.Id == "GEO-T03")),
-        CalculationMethods.SheetK.Id, ImmutableDictionary<string, MethodDraft>.Empty);
+        CalculationMethods.SheetK.Id, ImmutableDictionary<string, MethodDraft>.Empty, Presentation: OutputFormat.Default);
 }
 
 public sealed partial class Workspace : Observable
@@ -232,10 +232,12 @@ public sealed partial class Workspace : Observable
     private void Restore(List<WorkspaceData> from, List<WorkspaceData> to)
     {
         if (from.Count == 0) return;
-        to.Add(state);
+        var previous = state;
+        to.Add(previous);
         state = from[^1];
         from.RemoveAt(from.Count - 1);
-        Refresh();
+        if (state == previous with { Presentation = state.Presentation }) RefreshPresentation();
+        else Refresh();
     }
 
     private void ChangePart(PartDraft part, bool rebuild = true)
@@ -270,6 +272,7 @@ public sealed partial class Workspace : Observable
     private void EvaluatePart()
     {
         Drawing = GeometryPresenter.Evaluate(engine, Part, Dimensions, Links);
+        Drawing.SetFormat(DisplayUnits);
         Blank.Attach(state.Blank, Part, Drawing);
     }
     public bool BeginBatch()
@@ -302,6 +305,7 @@ public sealed partial class Workspace : Observable
     }
     private void Refresh()
     {
+        SynchronizeUnits();
         Spatial.Attach(state.Tube);
         Cutting.Attach(state.Cut);
         Batch.Attach(state.Batch);

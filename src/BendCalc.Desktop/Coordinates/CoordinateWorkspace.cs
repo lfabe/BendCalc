@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BendCalc.Application;
+using BendCalc.Desktop.Presentation;
 using BendCalc.Geometry;
 using BendCalc.Infrastructure.Projects;
 
@@ -10,7 +11,8 @@ namespace BendCalc.Desktop.Coordinates;
 
 public sealed record CoordinateRowValue(string Name,string Expression);
 public sealed record CoordinateSaved(string Format, CoordinateRequest Request, CoordinateTemplateSnapshot? Template,
-    IReadOnlyList<CoordinateRowValue> Overrides, string? SavedLength, bool IsPartial, string GeometryVersion);
+    IReadOnlyList<CoordinateRowValue> Overrides, string? SavedLength, bool IsPartial, string GeometryVersion,
+    OutputReading? DisplaySnapshot=null);
 
 public static class CoordinateWorkspace
 {

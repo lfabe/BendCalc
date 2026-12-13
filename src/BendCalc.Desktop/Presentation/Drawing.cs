@@ -13,52 +13,66 @@ public sealed record Dimension(Field Input, IReadOnlyList<string> Ids);
 public sealed record Term(string Id, string Title, string Formula, string Value, string Coordinates, string Detail);
 
 /// <summary>Presentation of engine values. None of the strings are parsed back as results.</summary>
-public sealed class Drawing
+public sealed class Drawing : Observable
 {
     public GeometryModel? Model { get; }
     public IReadOnlyList<Notice> Diagnostics { get; }
     public IReadOnlyList<Dimension> Dimensions { get; }
-    public IReadOnlyList<Term> Terms { get; }
+    private IReadOnlyList<Term>? terms;
+    public IReadOnlyList<Term> Terms => terms ??= BuildTerms();
+    internal OutputFormat Units { get; private set; } = OutputFormat.Default;
+    internal void SetFormat(OutputFormat format)
+    {
+        if (Units == format) return;
+        Units = format;
+        terms = null;
+        Changed(string.Empty);
+    }
     public bool IsPartial => Model?.IsPartial == true;
     public bool HasError => Model is null;
     public bool IsValid => Model != null;
     public string Status => HasError ? "Расчёт недействителен"
         : IsPartial ? "Частичный расчёт" : "Геометрическая длина";
-    public string Length => Model is null ? "—" : Display(Model.Length);
+    public string Length => Units.Show(Model?.Length);
     public string Exact => Model is null ? "" : Raw(Model.Length) + " мм";
     public string Partial => Model is null || !Model.IsPartial ? "" :
-        $"Включённые участки: {Display(Model.IncludedLength)} мм. Это не длина заготовки.";
+        $"Включённые участки: {Units.Show(Model.IncludedLength)}. Это не длина заготовки.";
     public string Summary => Model is null ? "" :
-        $"L = ΣLпр + Σ(Rоси × |θ|) ≈ {Display(Model.StraightLength)} + {Display(Model.ArcLength)} = {Length} мм";
+        $"L = ΣLпр + Σ(Rоси × |θ|) · Прямые {Units.Show(Model.StraightLength)} · Дуги {Units.Show(Model.ArcLength)} · Итог {Length}";
     public string Bounds => Model is null ? "" :
         $"Габариты по оси: {Box(Model.AxisBounds)}   ·   По материалу: {Box(Model.MaterialBounds)}";
     public string Limit => Model is null ? "" :
         "По оси, без припусков. Технологическая поправка не учтена.";
     public string AccessibleSummary => HasError ? string.Join("; ", Diagnostics.Select(x => x.Caption)) :
-        $"{Status}. Длина цепочки {Length} мм. {Partial} {Bounds}";
+        $"{Status}. Длина цепочки {Length}. {Partial} {Bounds}";
 
     internal Drawing(GeometryModel? model, IReadOnlyList<Notice> issues, IReadOnlyList<Dimension> dimensions)
     {
         Model = model;
         Diagnostics = issues;
         Dimensions = dimensions;
-        Terms = model is null ? [] : model.Segments.Select((s, index) =>
+    }
+
+    private IReadOnlyList<Term> BuildTerms()
+    {
+        var model = Model;
+        return model is null ? [] : model.Segments.Select((s, index) =>
         {
             string title = s.Id + (s.IsArc ? " · дуга" : " · прямая");
             if (!string.IsNullOrWhiteSpace(s.Label)) title += $" ({s.Label})";
             if (!s.Included) title += " · исключён";
             var detail = s.IsArc ?
-                $"Центр {Coord(s.Center!.Value)}. Поворот {Display(double.RadiansToDegrees(s.SweepRadians))}°. " +
-                $"R оси {Display(s.Radius!.Value)}, слева {Display(model.LeftBoundary[index].Radius!.Value)}, " +
-                $"справа {Display(model.RightBoundary[index].Radius!.Value)} мм." : "";
+                $"Центр {Coord(s.Center!.Value)} мм. Поворот {Units.Angle(s.SweepRadians).ForScreen()}. " +
+                $"R оси {Units.Show(s.Radius)}, слева {Units.Show(model.LeftBoundary[index].Radius)}, " +
+                $"справа {Units.Show(model.RightBoundary[index].Radius)}." : "";
             var formula = s.IsArc
                 ? $"{Display(s.Radius!.Value)} мм × |{Display(s.SweepRadians, 8)} рад|"
                 : $"L = {Display(s.Length)} мм";
-            return new Term(s.Id, title, formula, Display(s.Length) + " мм",
+            return new Term(s.Id, title, formula, Units.Show(s.Length),
                 $"{Coord(s.Start)} → {Coord(s.End)} мм", detail);
         }).ToArray();
     }
-    private static string Box(Bounds2 bounds) => $"{Display(bounds.Width)} × {Display(bounds.Height)} мм";
+    private string Box(Bounds2 bounds) => $"{Units.Show(bounds.Width)} × {Units.Show(bounds.Height)}";
     private static string Coord(Point2 p) => $"({Display(p.X)}; {Display(p.Y)})";
 }
 

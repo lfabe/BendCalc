@@ -46,6 +46,7 @@ internal static class CoordinateReports
                     :Size(seg.Length))+(seg.Included?"":" · исключён")));
             values.Add(new(model.IsPartial?"Сумма включённых участков, не заготовка":"Осевая длина",
                 Size(model.IsPartial?model.IncludedLength:model.Length)));
+            values.Add(new("Округлённый вид (отображение)",OutputUnits.Length(model.IsPartial?model.IncludedLength:model.Length).Display));
         }
         var status=model is null?"Недействительный координатный расчёт":model.IsPartial
             ?"Частичный координатный расчёт · не длина заготовки":"Координатная ось · без припусков и технологических поправок";

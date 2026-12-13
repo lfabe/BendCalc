@@ -97,25 +97,32 @@ public sealed class BlankWorkspace : Observable
         CalculationStatus.Partial => "Частичная длина не даёт заготовки",
         _ => "Расчёт заготовки недействителен"
     };
-    private static string Show(double? value, string unit, int digits = 6) =>
-        value is double v ? Display(v, digits) + " " + unit : "—";
-    public string Length => Show(Result?.BlankLengthMm, "мм");
+    private OutputFormat display = OutputFormat.Default;
+    internal void SetFormat(OutputFormat value)
+    {
+        if (value == display) return;
+        display = value;
+        Changed(nameof(Length)); Changed(nameof(Axis)); Changed(nameof(Total)); Changed(nameof(Delta));
+        Changed(nameof(Area)); Changed(nameof(ProductMass)); Changed(nameof(BlankMass)); Changed(nameof(Substitution));
+    }
+    public string Length => display.Show(Result?.BlankLengthMm);
     public string RawLength => Result?.BlankLengthMm is double x ? Raw(x) + " мм" : "—";
-    public string Axis => Show(drawing?.Model?.Length, "мм");
-    public string Total => Show(Result?.AllowanceTotalMm, "мм");
-    public string Delta => UseCorrection ? Show(Result?.TechnicalCorrectionMm, "мм") : "Не учтена";
-    public string Area => Show(Result?.SectionAreaMm2, "мм²");
-    public string ProductMass => Show(Result?.ProductMassKg, "кг", 8);
-    public string BlankMass => Show(Result?.BlankMassKg, "кг", 8);
+    public string Axis => display.Show(drawing?.Model?.Length);
+    public string Total => display.Show(Result?.AllowanceTotalMm);
+    public string Delta => UseCorrection ? display.Show(Result?.TechnicalCorrectionMm) : "Не учтена";
+    public string Area => display.Show(Result?.SectionAreaMm2, "мм²");
+    public string ProductMass => display.Show(Result?.ProductMassKg, "кг");
+    public string BlankMass => display.Show(Result?.BlankMassKg, "кг");
     public string MassSource => Result?.MassBasis switch
     {
         MassBasis.DensityAndArea => "Площадь сечения и плотность",
         MassBasis.LinearWeight => "Подтверждённая погонная масса",
         _ => "Масса недоступна"
     };
-    public string Substitution => Result?.BlankLengthMm is not double ? "" :
-        UseCorrection ? $"Lзаг ≈ {Axis} + ({Delta}) + ({Total}) = {Length}" :
-        $"Lзаг ≈ {Axis} + ({Total}) = {Length}";
+    public string Substitution => Result is not { BlankLengthMm: double, GeometricLengthMm: double axis,
+        AllowanceTotalMm: double total } ? "" :
+        $"Lзаг = {Raw(axis)} мм" + (Result.TechnicalCorrectionMm is double delta ? $" + ({Raw(delta)} мм)" : "") +
+        $" + ({Raw(total)} мм) = {RawLength}";
 
     public void CopyPublished()
     {

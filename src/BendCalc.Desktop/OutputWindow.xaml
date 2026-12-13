@@ -1,0 +1,60 @@
+<Window x:Class="BendCalc.Desktop.OutputWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Единицы и округление · BendCalc" Style="{StaticResource AppWindow}"
+    WindowStartupLocation="CenterOwner" Width="666" Height="484" MinWidth="510" MinHeight="348">
+    <DockPanel Margin="18,13,18,14">
+        <TextBlock DockPanel.Dock="Top" Text="Как показывать результаты" FontSize="21"
+            Style="{StaticResource Heading}" Margin="0,0,0,12"/>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" LastChildFill="False" KeyboardNavigation.TabIndex="10">
+            <Button Content="По умолчанию" Click="ResetClick" TabIndex="6"/>
+            <Button Content="Применить" IsDefault="True" Style="{StaticResource Primary}"
+                DockPanel.Dock="Right" Margin="5,2,0,2" Click="ApplyClick" TabIndex="8"/>
+            <Button Content="Отмена" IsCancel="True" DockPanel.Dock="Right" TabIndex="7"/>
+        </DockPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="12*"/>
+                        <ColumnDefinition Width="14"/>
+                        <ColumnDefinition Width="11*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Длина и площадь" Style="{StaticResource Note}"/>
+                        <ComboBox x:Name="LengthChoice" AutomationProperties.Name="Длина и площадь"
+                            ItemsSource="{Binding Lengths}" DisplayMemberPath="Name" SelectedValuePath="Key"
+                            SelectedValue="{Binding Length, Mode=TwoWay}" TabIndex="1"/>
+                        <TextBlock Text="Угол" Style="{StaticResource Note}" Margin="0,7,0,0"/>
+                        <ComboBox x:Name="AngleChoice" AutomationProperties.Name="Угол"
+                            ItemsSource="{Binding Angles}" DisplayMemberPath="Name" SelectedValuePath="Key"
+                            SelectedValue="{Binding Angle, Mode=TwoWay}" TabIndex="2"/>
+                        <TextBlock Text="Масса" Style="{StaticResource Note}" Margin="0,7,0,0"/>
+                        <ComboBox x:Name="MassChoice" AutomationProperties.Name="Масса"
+                            ItemsSource="{Binding Masses}" DisplayMemberPath="Name" SelectedValuePath="Key"
+                            SelectedValue="{Binding Mass, Mode=TwoWay}" TabIndex="3"/>
+                        <TextBlock Text="Знаков после разделителя" Style="{StaticResource Note}" Margin="0,7,0,0"/>
+                        <ComboBox x:Name="DigitsChoice" AutomationProperties.Name="Знаков после разделителя"
+                            ItemsSource="{Binding Places}" SelectedIndex="{Binding Digits, Mode=TwoWay}" TabIndex="4"/>
+                        <TextBlock Text="Десятичный разделитель" Style="{StaticResource Note}" Margin="0,7,0,0"/>
+                        <ComboBox x:Name="SeparatorChoice" AutomationProperties.Name="Десятичный разделитель"
+                            ItemsSource="{Binding Separators}" DisplayMemberPath="Name" SelectedValuePath="Key"
+                            SelectedValue="{Binding Separator, Mode=TwoWay}" TabIndex="5"/>
+                    </StackPanel>
+                    <Border Grid.Column="2" Background="White" Padding="15,12" CornerRadius="5"
+                        BorderBrush="{StaticResource Stroke}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Пример" Style="{StaticResource Heading}"/>
+                            <TextBlock Text="{Binding Preview}" Margin="0,8" LineHeight="24" FontWeight="SemiBold"
+                                TextWrapping="Wrap" Foreground="{StaticResource Accent}" AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap"
+                                Text="Округление только на экране и в отчёте. При точном равенстве выбирается чётная цифра. Это не допуск и не шаг для производства."/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+                <TextBlock Margin="0,14,0,0" Style="{StaticResource Note}" TextWrapping="Wrap"
+                    Text="Формат сохраняется в проекте. Ввод, размеры эскиза, подстановки, CSV/XLSX, DXF и задание раскроя остаются в исходных единицах. Значения для расчёта не округляются."/>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

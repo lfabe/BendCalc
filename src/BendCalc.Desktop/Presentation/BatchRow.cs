@@ -45,13 +45,18 @@ public sealed class BatchRow : Observable
     public IReadOnlyDictionary<string, double> Resolved { get; private set; } = ImmutableDictionary<string, double>.Empty;
     public bool IsValid => Drawing.IsValid && Blank is { BlankLengthMm: > 0, Status: CalculationStatus.Geometric or CalculationStatus.Profiled };
     public string Status => !IsValid ? "Ошибка" : Blank?.Status == CalculationStatus.Profiled ? "По профилю" : "Геометрия";
-    public string Length => IsValid ? Numbers.Display(Blank!.BlankLengthMm!.Value) : "—";
-    public string Mass => IsValid && Blank?.BlankMassKg is double m ? Numbers.Display(m, 8) : "—";
+    public string Length => IsValid ? owner.Units.Show(Blank!.BlankLengthMm) : "—";
+    public string Mass => IsValid ? owner.Units.Show(Blank?.BlankMassKg, "кг") : "—";
+    internal void UpdateFormat()
+    {
+        Drawing.SetFormat(owner.Units);
+        Changed(nameof(Length)); Changed(nameof(Mass)); Changed(nameof(ResultSummary));
+    }
     public string Summary => $"Строка {Position + 1} · {Designation} {Number} · {Status}";
     public string ResultSummary => !IsValid
         ? "Заготовка не рассчитана."
-        : $"Припуски: {Numbers.Display(Blank!.AllowanceTotalMm!.Value)} мм · поправка не учтена. " +
-          $"Заготовка: {Length} мм · масса: {(Mass == "—" ? "нет данных" : Mass + " кг")} · {Quantity} шт.";
+        : $"Припуски: {owner.Units.Show(Blank!.AllowanceTotalMm)} · поправка не учтена. " +
+          $"Заготовка: {Length} · масса: {(Mass == "—" ? "нет данных" : Mass)} · {Quantity} шт.";
     public string Sources => string.Join(Environment.NewLine, owner.Columns.Select(f => Origin(f.Key)));
     public string Details => string.Join(Environment.NewLine, Notices.Select(d => d.Caption));
     public string Raw(string key) => Item.Overrides.GetValueOrDefault(key) ?? "";
@@ -133,6 +138,7 @@ public sealed class BatchRow : Observable
     private void Finish(List<Notice> issues)
     {
         Notices = issues;
+        Drawing.SetFormat(owner.Units);
         foreach (var cell in Cells) cell.Refresh();
         Changed(string.Empty);
     }

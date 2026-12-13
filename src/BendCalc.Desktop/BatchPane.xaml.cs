@@ -97,8 +97,8 @@ public partial class BatchPane : UserControl
                     Text(col.Header, cell + ".Text", 105, cell: cell);
                 }
                 Text("Статус", nameof(BatchRow.Status), 120, true);
-                Text("Заготовка, мм", nameof(BatchRow.Length), 130, true);
-                Text("Масса, кг", nameof(BatchRow.Mass), 120, true);
+                Text("Заготовка", nameof(BatchRow.Length), 165, true);
+                Text("Масса", nameof(BatchRow.Mass), 145, true);
                 Text("Наименование", nameof(BatchRow.Name), 184);
                 Text("Примечание", nameof(BatchRow.Note), 220);
                 GridRows.FrozenColumnCount = 2;

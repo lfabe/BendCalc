@@ -14,15 +14,18 @@ namespace BendCalc.Desktop.Profiles;
 
 public partial class ProfileWindow : Window
 {
-    private readonly ProfileArchive archive = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BendCalc", "Profiles"));
+    private readonly ProfileArchive archive;
     private readonly ObservableCollection<TrialEdit> samples = [];
     private readonly Dictionary<string, Field> fields;
     private ProfileRevision? selected;
     private string original = "";
 
-    public ProfileWindow()
+    public ProfileWindow() : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "BendCalc","Profiles")) { }
+
+    public ProfileWindow(string archiveFolder)
     {
+        archive=new(archiveFolder);
         fields = new Dictionary<string, Field>(StringComparer.Ordinal);
         foreach (var (key, label) in new (string, string)[]
         {

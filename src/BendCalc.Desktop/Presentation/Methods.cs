@@ -14,9 +14,10 @@ public sealed record Output(string Label, double Number, string Unit = "мм")
 {
     private string Suffix => Unit is "" or "1" ? "" : " " + Unit;
     public decimal? DecimalValue { get; init; }
-    public string Value => DecimalValue is decimal fixedValue
-        ? Exact.Length <= 18 ? Exact : "≈ " + fixedValue.ToString("G12", Russian) + Suffix
-        : Display(Number, 6) + Suffix;
+    internal OutputFormat UnitFormat { get; init; } = OutputFormat.Default;
+    internal double? OriginalRadians { get; init; }
+    internal OutputReading Reading(OutputFormat f) => OriginalRadians is double q ? f.Angle(q) : f.Read(Number, Unit);
+    public string Value => Reading(UnitFormat).ForScreen();
     public string Exact => DecimalValue is decimal fixedValue
         ? fixedValue.ToString("0.############################", Russian) + Suffix : Raw(Number) + Suffix;
 }
@@ -24,6 +25,10 @@ public sealed record Output(string Label, double Number, string Unit = "мм")
 public sealed record MethodView(IReadOnlyList<Output> Values, IReadOnlyList<Notice> Diagnostics,
     bool IsExample, string Detail)
 {
+    internal MethodView WithFormat(OutputFormat f) => this with
+    {
+        Values = Values.Select(value => value with { UnitFormat = f }).ToArray()
+    };
     public WindingResult? Winding { get; init; }
     internal WindingInput? WindingInput { get; init; }
     public CurveScene? Scene { get; init; }
@@ -93,7 +98,7 @@ public sealed partial class Workspace
                 if (reset) MethodFields.Single(f => f.Key == "delivery").Refresh();
             }, limit: spec.Limit, multiline: spec.Key == "pairs", options: spec.Options)).ToArray();
     }
-    private void EvaluateTool() => Evaluation = MethodPresenter.Run(ActiveMethod, Tool);
+    private void EvaluateTool() => Evaluation = MethodPresenter.Run(ActiveMethod, Tool).WithFormat(DisplayUnits);
 }
 
 internal static class MethodPresenter
@@ -258,9 +263,9 @@ internal static class MethodPresenter
             draft.Interpolate ? InterpolationRule.PiecewiseLinear : InterpolationRule.ExactOnly);
         return Result(Springback.Evaluate(new(double.DegreesToRadians(N("target")), scope,
                 profile.Id, profile.Version, ruleSet)), x =>
-            [new("Нагруженный поворот", double.RadiansToDegrees(x.LoadedRad), "°"),
-             new("Компенсация со знаком", double.RadiansToDegrees(x.CompensationRad), "°"),
-             new("Свободный поворот", double.RadiansToDegrees(x.ReleasedRad), "°")],
+            [new("Нагруженный поворот", double.RadiansToDegrees(x.LoadedRad), "°") { OriginalRadians = x.LoadedRad },
+             new("Компенсация со знаком", double.RadiansToDegrees(x.CompensationRad), "°") { OriginalRadians = x.CompensationRad },
+             new("Свободный поворот", double.RadiansToDegrees(x.ReleasedRad), "°") { OriginalRadians = x.ReleasedRad }],
             x => x.IsInterpolated ? $"Интерполяция между {Display(double.RadiansToDegrees(x.Lower.ReleasedRad))}° и " +
                 $"{Display(double.RadiansToDegrees(x.Upper.ReleasedRad))}°" : "Точный узел таблицы",
             x =>

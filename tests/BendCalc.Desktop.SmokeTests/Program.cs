@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -15,6 +17,7 @@ internal static class Program
     [STAThread]
     static void Main()
     {
+        long startup = Stopwatch.GetTimestamp();
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows STA desktop required.");
         using var trace = new StringWriter();
         using var listener = new TextWriterTraceListener(trace);
@@ -32,8 +35,33 @@ internal static class Program
         var sketch = (Sketch)main.FindName("Diagram");
         Check(sketch.IsLoaded && sketch.ActualWidth > 120 && sketch.ActualHeight > 90, "Sketch is hidden");
         Check(sketch.Drawing?.Model?.Segments.Count == 5, "Expected both bends of the default bracket");
+        Target(sketch).Render(sketch);
+        double firstFrame = Stopwatch.GetElapsedTime(startup).TotalMilliseconds;
         var result = (TextBlock)main.FindName("LengthResult");
         Check(result.Text.StartsWith("198,849", StringComparison.Ordinal), "Incorrect initial length display");
+        Check(main.FindName("OutputButton") is Button { IsVisible: true }, "Output settings button is hidden");
+        var previousModel = workspace.Drawing.Model;
+        var preferences = new OutputPreferences(workspace.DisplayUnits);
+        var outputDialog = new OutputWindow(preferences) { ShowInTaskbar = false, ShowActivated = false };
+        outputDialog.Show();
+        Pump(outputDialog);
+        ((ComboBox)outputDialog.FindName("LengthChoice")).SetCurrentValue(ComboBox.SelectedValueProperty, "Centimeter");
+        ((ComboBox)outputDialog.FindName("DigitsChoice")).SetCurrentValue(ComboBox.SelectedIndexProperty, 3);
+        ((ComboBox)outputDialog.FindName("SeparatorChoice")).SetCurrentValue(ComboBox.SelectedValueProperty, "Point");
+        Pump(outputDialog);
+        Check(preferences.Value == new OutputFormat(OutputLengthUnit.Centimeter, DecimalPlaces: 3, Separator: OutputSeparator.Point)
+            && Children<TextBlock>(outputDialog).Any(t => t.Text.Contains("2.540 см"))
+            && result.Text == "198,8496 мм" && !workspace.IsDirty, "Output draft has no preview or leaks to project");
+        Capture(outputDialog, "units");
+        outputDialog.Close();
+        workspace.ChooseOutput(preferences.Value);
+        Pump(main);
+        Check(result.Text == "19.885 см" && ReferenceEquals(previousModel, workspace.Drawing.Model)
+            && OutputUnits.Current == preferences.Value, "Formatting changed the model or is not shared");
+        workspace.Undo();
+        Pump(main);
+        Check(result.Text == "198,8496 мм" && !workspace.IsDirty && OutputUnits.Current == OutputFormat.Default,
+            "Undo did not restore output settings");
         var input = Children<TextBox>(main).First(x => x.DataContext is Field { Key: "H" });
         Check(Children<Button>(main).Any(b => b.Content?.ToString() == "Координаты и шаблоны…"),
             "Coordinate editor not reachable");
@@ -281,12 +309,68 @@ internal static class Program
         Capture(help, "help");
         help.Close();
         workspace.NewDocument();
+        tabs.SelectedItem = main.FindName("GeometryTab");
+        Pump(main);
+        Measure(main, sketch, result, firstFrame);
+        workspace.NewDocument();
         main.Close();
         app.Shutdown();
         source.Listeners.Remove(listener);
         listener.Flush();
         Check(string.IsNullOrWhiteSpace(trace.ToString()), "Binding errors: " + trace);
         Console.WriteLine($"PASS Desktop WPF: {checks} checks; {Environment.OSVersion}; STA.");
+    }
+
+    static RenderTargetBitmap Target(Sketch sketch)
+    {
+        var dpi = VisualTreeHelper.GetDpi(sketch);
+        return new((int)Math.Ceiling(sketch.ActualWidth * dpi.DpiScaleX),
+            (int)Math.Ceiling(sketch.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+    }
+
+    // TEST-NF-08: deterministic workload, no timing threshold. Offscreen WPF render, not display latency.
+    static void Measure(Window main, Sketch sketch, TextBlock result, double firstFrame)
+    {
+        var input = Children<TextBox>(main).First(x => x.DataContext is Field { Key: "H" });
+        var target = Target(sketch);
+        Console.WriteLine(FormattableString.Invariant($"INFO NF-08 {RuntimeInformation.OSDescription} {RuntimeInformation.ProcessArchitecture}; .NET {Environment.Version}; logical CPUs {Environment.ProcessorCount}; GC available MiB {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >> 20}; target {target.PixelWidth}x{target.PixelHeight} @ {target.DpiX:F1} dpi; Main to first offscreen sketch (excluding process launch) {firstFrame:F3} ms"));
+        var frames = new double[100];
+        for (int i = -5; i < frames.Length; ++i)
+        {
+            bool taller = (i & 1) != 0;
+            long start = Stopwatch.GetTimestamp();
+            input.SetCurrentValue(TextBox.TextProperty, taller ? "51" : "50");
+            Pump(main);
+            target.Render(sketch);
+            double elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            Check(sketch.VisibleDimensions > 0 && sketch.Drawing?.Model is { } m &&
+                Math.Abs(m.Length - ((taller ? 182 : 180) + 6 * Math.PI)) < 1e-9 &&
+                result.Text == (taller ? "200,8496 мм" : "198,8496 мм"), "Stale frame during NF-08");
+            if (i >= 0) frames[i] = elapsed;
+        }
+        Report("GEO-T03 edit through offscreen render; 5 warmups", frames);
+
+        var groups = new double[20];
+        for (int i = 0; i < groups.Length; ++i)
+        {
+            var batch = new Workspace().Batch;
+            long start = Stopwatch.GetTimestamp();
+            batch.Range("H", "40", "0,25", "1000");
+            groups[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            Check(batch.Rows.Count == 1000 && batch.Rows.Select((row, index) => row.IsValid &&
+                row.Drawing.Model is { } m && Math.Abs(m.Length - (160 + index * .5 + 6 * Math.PI)) < 1e-9).All(ok => ok),
+                "Incorrect rows during NF-08");
+        }
+        Report("GEO-T03 group (1000/1000 correct each; no UI/export)", groups);
+    }
+
+    static void Report(string label, double[] times)
+    {
+        var sorted = times.Order().ToArray();
+        int n = times.Length;
+        double median = (sorted[(n - 1) / 2] + sorted[n / 2]) / 2;
+        Console.WriteLine(FormattableString.Invariant($"INFO NF-08 {label}: n={n}, ms min={sorted[0]:F3} median={median:F3} p95={sorted[(int)Math.Ceiling(n * .95) - 1]:F3} max={sorted[^1]:F3}"));
+        Console.WriteLine("INFO NF-08 ms: " + string.Join(" ", times.Select(x => x.ToString("F3", CultureInfo.InvariantCulture))));
     }
 
     static void Capture(Window window, string name)

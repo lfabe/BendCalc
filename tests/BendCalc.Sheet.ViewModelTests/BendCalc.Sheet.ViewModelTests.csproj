@@ -11,6 +11,7 @@
     <Compile Include="../../src/BendCalc.Desktop/Sheet/SheetWorkspace.cs" Link="SheetWorkspace.cs"/>
     <Compile Include="../../src/BendCalc.Desktop/Profiles/ProfileCalibration.cs" Link="ProfileCalibration.cs"/>
     <Compile Include="../../src/BendCalc.Desktop/Presentation/Numbers.cs" Link="Numbers.cs"/>
+    <Compile Include="../../src/BendCalc.Desktop/Presentation/OutputUnits.cs" Link="OutputUnits.cs"/>
     <ProjectReference Include="../../src/BendCalc.Calculations/BendCalc.Calculations.csproj"/>
     <ProjectReference Include="../../src/BendCalc.Infrastructure/BendCalc.Infrastructure.csproj"/>
     <ProjectReference Include="../../src/BendCalc.Dxf/BendCalc.Dxf.csproj"/>

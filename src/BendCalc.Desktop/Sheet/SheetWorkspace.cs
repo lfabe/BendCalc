@@ -185,9 +185,18 @@ public static class SheetWorkspace
                     $"{condition.Machine} / {condition.Tool} / {condition.Process}."+exact));
             }
             results.Add(new("Длина развёртки",Fmt(val.FlatLengthMm)));
+            results.Add(new("Округлённый вид (отображение)",OutputUnits.Length(val.FlatLengthMm).Display));
             results.Add(new("Припуски","Не включены"));
-            if(val.AreaMm2 is double area) results.Add(new("Площадь полосы",Numbers.Raw(area)+" мм²"));
-            if(val.MassKg is double kg) mass.Add(new("Масса полосы",Numbers.Raw(kg)+" кг"));
+            if(val.AreaMm2 is double area)
+            {
+                results.Add(new("Площадь полосы",Numbers.Raw(area)+" мм²"));
+                results.Add(new("Площадь (отображение)",OutputUnits.Area(area).Display));
+            }
+            if(val.MassKg is double kg)
+            {
+                mass.Add(new("Масса полосы",Numbers.Raw(kg)+" кг"));
+                mass.Add(new("Масса (отображение)",OutputUnits.Mass(kg).Display));
+            }
             if(val.MassKg.HasValue && val.Density is { } rho) mass.Add(new("Применённая плотность",Numbers.Raw(rho.DensityKgPerM3)+" кг/м³ · "+rho.Source+" · "+rho.Version));
             diagnostics.AddRange(val.MassDiagnostics.Select(x=>new ReportItem(x.Code+" · "+x.Parameter,x.Reason+" "+x.Correction)));
         }

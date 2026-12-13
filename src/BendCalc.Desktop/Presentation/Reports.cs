@@ -79,6 +79,18 @@ internal static class ReportBuilder
         var mass = Mass(draft, blank, complete);
         var messages = drawing.Diagnostics.Concat(notices).Distinct()
             .Select(x => new ReportItem($"{x.Code} · {x.Target}", $"{x.Reason}\n{x.Hint}")).ToList();
+        var units = drawing.Units;
+        if (model != null)
+        {
+            results.AppendView("Ось", units.Length(model.Length));
+            if (model.IsPartial) results.AppendView("Участки", units.Length(model.IncludedLength));
+        }
+        if (complete && blank?.BlankLengthMm is double length)
+            results.AppendView("Заготовка", units.Length(length));
+        if (blank?.SectionAreaMm2 is double area) mass.AppendView("Площадь", units.Area(area));
+        if (blank?.ProductMassKg is double product) mass.AppendView("Масса детали", units.Mass(product));
+        if (complete && blank?.BlankMassKg is double weight) mass.AppendView("Масса заготовки", units.Mass(weight));
+        messages.Add(units.Explanation());
         messages.Add(new("Область применения", method.Verification));
         if (model != null)
             messages.Add(new("Чтение эскиза",

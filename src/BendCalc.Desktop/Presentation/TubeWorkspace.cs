@@ -89,7 +89,15 @@ public sealed partial class TubeWorkspace : Observable
     public string EndPoint => !Valid ? "" : $"Конец по XYZ: {Map[^1].To} мм";
     public string IssueTitle => $"Диагностика ({Notices.Count})";
     public const string Scope = "Расчётная карта, не управляющая программа. Технологическая поправка и проверка оснастки не выполнялись.";
-    private static string Show(double? value, string unit = "мм") => value is double n ? Display(n, 8) + " " + unit : "—";
+    private OutputFormat output = OutputFormat.Default;
+    internal void SetFormat(OutputFormat value)
+    {
+        if (value == output) return;
+        output = value;
+        Changed(nameof(Axis)); Changed(nameof(WithEnds)); Changed(nameof(EndTotal));
+        Changed(nameof(ProductMass)); Changed(nameof(BlankMass)); Changed(nameof(Area));
+    }
+    private string Show(double? value, string unit = "мм") => output.Show(value, unit);
 
     public void Clear() => Edit(TubeDraft.Empty, true);
     public void Example() => Edit(TubeDraft.Demo, true);

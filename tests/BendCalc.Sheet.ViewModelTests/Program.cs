@@ -1,5 +1,6 @@
 using BendCalc.Calculations;
 using BendCalc.Desktop.Sheet;
+using BendCalc.Desktop.Presentation;
 using BendCalc.Infrastructure.Export;
 using BendCalc.Infrastructure.Projects;
 using BendCalc.Reports.Pdf;
@@ -107,6 +108,15 @@ try
     var withoutTableState=Serialized();
     withoutTableState["Draft"]!["Folds"]![0]!.AsObject().Remove("SavedTable");
     Throws<FormatException>(()=>SheetWorkspace.ReadDocument(JsonSerializer.SerializeToElement(withoutTableState)));
+    var noRoundingInput=SheetWorkspace.Prepare(plain);
+    var baseline=SheetStrip.Calculate(noRoundingInput);
+    var flatBytes=SheetWorkspace.FlatDxf(baseline.Value!);
+    OutputUnits.Choose(new(OutputLengthUnit.Inch,OutputAngleUnit.Radian,OutputMassUnit.Gram,2,OutputSeparator.Point));
+    var inches=SheetWorkspace.Report(plain,noRoundingInput,baseline,date,"1.0.0");
+    Check(inches.Results.Any(x=>x.Name.StartsWith("Округлённый вид",StringComparison.Ordinal)&&x.Value=="3.80 дюйм"));
+    Check(inches.Results.Any(x=>x.Name=="Длина развёртки"&&x.Value.EndsWith(" мм",StringComparison.Ordinal)));
+    Check(flatBytes.AsSpan().SequenceEqual(SheetWorkspace.FlatDxf(baseline.Value!)));
+    OutputUnits.Choose(OutputFormat.Default);
     Console.WriteLine("PASS: 5 sheet profile presets, independent lengths, density and unavailable width, project round-trip, report PDF/HTML, layered flat DXF, invalid state.");
 }
 finally { temps.Delete(true); }

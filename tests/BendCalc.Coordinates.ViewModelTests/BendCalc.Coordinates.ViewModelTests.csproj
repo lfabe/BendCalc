@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/BendCalc.Desktop/Coordinates/CoordinateWorkspace.cs" Link="CoordinateWorkspace.cs"/>
+    <Compile Include="../../src/BendCalc.Desktop/Presentation/OutputUnits.cs" Link="OutputUnits.cs"/>
     <ProjectReference Include="../../src/BendCalc.Application/BendCalc.Application.csproj"/>
     <ProjectReference Include="../../src/BendCalc.Geometry/BendCalc.Geometry.csproj"/>
     <ProjectReference Include="../../src/BendCalc.Infrastructure/BendCalc.Infrastructure.csproj"/>

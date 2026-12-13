@@ -109,7 +109,8 @@ internal static partial class Program
         Values("0 мм");
         Check(!w.Evaluation.IsExample && w.Evaluation.Status.Contains("Касание") && !Has("BC-008"), "Tangency is not overlap");
         Change("diameter", "2.000001"); Values("-0,0000005 мм");
-        Check(Has("BC-008") && Report().Results.Single().Value == "-0,0000005 мм", "Negative gap rounded");
+        Check(Has("BC-008") && Report().Results.Single(i => i.Name == "Зазор до границы зоны").Value == "-0,0000005 мм" &&
+            Report().Results.Single(i => i.Name == "Отображение · Зазор до границы зоны").Value.Contains("< 0"), "Negative gap rounded");
         Change("center", "0"); Values("-1,5000005 мм");
         w.Undo(); Values("-0,0000005 мм");
         var folder = Directory.CreateTempSubdirectory("bc-tech-");
