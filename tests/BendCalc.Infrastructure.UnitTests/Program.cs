@@ -169,7 +169,7 @@ try
         "Частичный", new DateTimeOffset(2026, 12, 13, 0, 0, 0, TimeSpan.Zero), "dev",
         new ReportSketch(0, -5, 10, 10, [
             ReportSegment.Line(0,0,10,0),
-            ReportSegment.Arc(10,0,5,5,5,0,5,Math.PI/2)
+            ReportSegment.Arc(10,0,5,5,5,5,0,Math.PI/2)
         ]),
         [new("Диаметр","6 мм")], new("Геометрия", "1", "источник", "только ось"),
         [new("L","прямые + дуги")], [new("Осeвая длина","198,84956 мм")],
@@ -177,6 +177,7 @@ try
     if (html.Contains("<script>", StringComparison.Ordinal) || !html.Contains("&lt;script&gt;", StringComparison.Ordinal) ||
         !html.Contains("A 5 5 0 0 1 5 5", StringComparison.Ordinal) || !html.Contains("2026-12-13", StringComparison.Ordinal))
         throw new Exception("Required report markup or HTML encoding missing.");
+    Throws<ArgumentException>(() => ReportSegment.Arc(10,0,5,5,5,0,5,Math.PI/2).EnsureValid());
     var reportPath = Path.Combine(folder.FullName, "отчёт.html");
     HtmlReport.WriteNew(reportPath, html);
     Throws<IOException>(() => HtmlReport.WriteNew(reportPath, html));
@@ -200,6 +201,28 @@ try
     Throws<ProjectConflictException>(() => archive.Append(profileId, 1, draftProfile));
     Throws<ArgumentException>(() => archive.Append(profileId, 2, draftProfile with { Evidence = ProfileEvidence.EnterpriseApproved }));
     Throws<ArgumentException>(() => archive.Append(profileId, 2, draftProfile with { Trials = [new("same", 90m,2m,96m),new("same",90m,2m,95m)] }));
+    Throws<ArgumentException>(() => archive.Create(Guid.NewGuid(), draftProfile with {
+        Evidence = ProfileEvidence.Experimental, ApprovalReference = "Документ испытаний", Author = "Технолог", Window = new(85m,95m,1.5m,2.5m),
+        Trials=[new("sample1",90m,2m,96m),new("sample2",90m,2m,95.9m)]
+    }));
+    var confirmedDraft = draftProfile with { Evidence=ProfileEvidence.Experimental, ApprovalReference="Протокол 01",
+        Author="Технолог", Window=new(85m,95m,1.5m,2.5m), PunchRadiusMm=1.6m, DieOpeningMm=16m,
+        Trials=[new("p1",90m,2m,96m,new(50m,50m,2m,true,.01m)),
+                new("p2",90m,2m,95.9m,new(50m,50m,2m,true,.01m)),
+                new("p3",-90m,2m,96.2m,new(50m,50m,2m,true,.01m))] };
+    var confirmedId=Guid.NewGuid();
+    archive.Create(confirmedId,confirmedDraft);
+    Equal(true,archive.Ids().ToHashSet().SetEquals([profileId,confirmedId]));
+    var confirmed=archive.Open(confirmedId,1);
+    Equal(96.2m,confirmed.Draft.Trials[2].MeasuredLengthMm);
+    Equal(.01m,confirmed.Draft.Trials[2].Geometry!.LengthUncertaintyMm);
+    Equal(16m,confirmed.Draft.DieOpeningMm);
+    Equal(.1m,ProfileArchive.TrialGroups(confirmed).Single(g=>g.TurnDegrees==90m).SpreadMm);
+    Equal(1,ProfileArchive.TrialGroups(confirmed).Single(g=>g.TurnDegrees==-90m).Count);
+    Throws<ArgumentException>(()=>archive.Append(confirmedId,1,confirmedDraft));
+    Equal(ProfileEvidence.User,archive.Append(confirmedId,1,ProfileArchive.AsUserRevision(confirmed)).Draft.Evidence);
+    Equal(ProfileEvidence.Experimental,archive.Open(confirmedId,1).Draft.Evidence);
+    Equal(ProfileEvidence.Experimental,archive.Append(confirmedId,2,confirmedDraft,reaffirmEvidence:true).Draft.Evidence);
     Console.WriteLine("PASS: versioning, Russian drafts, CAS conflicts, backup, invalid JSON, size limit and migration.");
 }
 finally { folder.Delete(recursive: true); }

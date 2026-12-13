@@ -3,6 +3,12 @@
   "dependencies": {
     "net10.0": {
       "bendcalc.calculations": {
+        "type": "Project",
+        "dependencies": {
+          "BendCalc.Geometry": "[1.0.0, )"
+        }
+      },
+      "bendcalc.geometry": {
         "type": "Project"
       }
     }

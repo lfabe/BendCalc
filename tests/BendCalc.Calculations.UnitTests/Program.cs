@@ -17,6 +17,8 @@ internal static partial class Program
         SheetTests();
         TubeTests();
         SpringbackTests();
+        BlankTests();
+        WindingTests();
         Console.WriteLine($"Calculations: {passed} passed; {failed} failed");
         return passed > 0 && failed == 0 ? 0 : 1;
     }
