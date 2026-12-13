@@ -17,6 +17,8 @@ internal static partial class Program
         ProjectionTests();
         InvariantTests();
         ReviewRegressions();
+        CoordinateTests();
+        LocalTemplateTests();
         Console.WriteLine($"BendCalc.Geometry: {passed} passed, {failed} failed.");
         return failed == 0 ? 0 : 1;
     }
