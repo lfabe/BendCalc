@@ -10,7 +10,7 @@ using System.Windows.Threading;
 using BendCalc.Desktop;
 using BendCalc.Desktop.Presentation;
 
-internal static class Program
+internal static partial class Program
 {
     private static int checks;
 
@@ -308,6 +308,8 @@ internal static class Program
         Check(Children<TextBox>(help).Any(b => b.Text == "BC-005"), "Help did not open at diagnostic");
         Capture(help, "help");
         help.Close();
+        OnboardingWindowChecks(main);
+        ContextHelpChecks(main);
         workspace.NewDocument();
         tabs.SelectedItem = main.FindName("GeometryTab");
         Pump(main);

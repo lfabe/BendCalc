@@ -197,11 +197,13 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,9,0">
                     <StackPanel Margin="0,1,9,0">
                         <TextBlock Text="{Binding Totals}" TextWrapping="Wrap" LineHeight="21" Foreground="{StaticResource Accent}"/>
-                        <ItemsControl ItemsSource="{Binding Issues}">
-                            <ItemsControl.ItemTemplate>
+                        <ListBox x:Name="CutDiagnostics" ItemsSource="{Binding Issues}" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                            AutomationProperties.Name="Диагностика раскроя" AutomationProperties.HelpText="Выберите код и нажмите F1."
+                            ToolTip="Выберите сообщение с кодом CUT и нажмите F1">
+                            <ListBox.ItemTemplate>
                                 <DataTemplate><TextBlock Text="{Binding}" Margin="0,4,0,0" Foreground="#9A3708" TextWrapping="Wrap"/></DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
                     </StackPanel>
                 </ScrollViewer>
                 <ListBox Grid.Column="1" ItemsSource="{Binding Bars}" AutomationProperties.Name="Карты по хлыстам"

@@ -1,7 +1,8 @@
 <Window x:Class="BendCalc.Desktop.BatchCutWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Проверка потребности · BendCalc" Style="{StaticResource AppWindow}"
+    xmlns:ui="clr-namespace:BendCalc.Desktop"
+    ui:HelpContext.Topic="batch.cut" Title="Проверка потребности · BendCalc" Style="{StaticResource AppWindow}"
     WindowStartupLocation="CenterOwner" Width="1130" Height="610" MinHeight="450" MinWidth="680">
     <DockPanel Margin="15">
         <StackPanel DockPanel.Dock="Top">
@@ -33,6 +34,7 @@
                 <TextBlock TextWrapping="Wrap" Text="Проверены исполнения, количества, материал, сортамент, длины и исключения. Подтверждаю перенос."/>
             </CheckBox>
             <WrapPanel HorizontalAlignment="Right" Margin="0,8,0,0">
+                <Button Content="Справка · F1" ui:HelpContext.Navigate="." AutomationProperties.AcceleratorKey="F1" Margin="0,2,12,2"/>
                 <Button IsCancel="True" Content="Отмена"/>
                 <Button x:Name="Transfer" Content="Передать в раскрой" Style="{StaticResource Primary}"
                     Click="Accept" IsEnabled="{Binding CanApply, FallbackValue=False}"/>

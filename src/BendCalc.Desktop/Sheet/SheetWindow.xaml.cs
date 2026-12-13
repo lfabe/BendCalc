@@ -220,10 +220,14 @@ public partial class SheetWindow : Window
             var dock=new DockPanel { Margin=new(12) };
             var help=new TextBlock { TextWrapping=TextWrapping.Wrap,Text="Выберите точную версию. Производная таблица не наследует утверждение источника.",Margin=new(0,0,0,8) };
             var ok=new Button { Content="Применить эту версию",IsDefault=true,Margin=new(0,7,0,0) };
-            DockPanel.SetDock(help,Dock.Top); DockPanel.SetDock(ok,Dock.Bottom);
-            dock.Children.Add(help); dock.Children.Add(ok); dock.Children.Add(list);
+            var actions=new WrapPanel();
+            actions.Children.Add(HelpContext.Guide());
+            actions.Children.Add(ok);
+            DockPanel.SetDock(help,Dock.Top); DockPanel.SetDock(actions,Dock.Bottom);
+            dock.Children.Add(help); dock.Children.Add(actions); dock.Children.Add(list);
             var picker=new Window { Title="Таблица калибровки",Owner=this,Width=600,Height=330,MinWidth=420,MinHeight=250,
                 WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=dock };
+            HelpContext.SetTopic(picker,"profiles");
             ok.Click+=(_,_)=> { if(list.SelectedItem is PickItem) picker.DialogResult=true; };
             if(picker.ShowDialog()!=true || list.SelectedItem is not PickItem x) return;
             fold.SavedTable=ProfileCalibration.BuildTable(profiles,x.Id,x.Version,x.Fingerprint,

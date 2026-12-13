@@ -26,10 +26,10 @@
                 <Button Content="Дублировать" Click="Duplicate" IsEnabled="{Binding CanDuplicate}"/>
                 <Button Content="Удалить" Click="Remove" IsEnabled="{Binding HasSelection}"/>
                 <Separator Width="12" Visibility="Hidden"/>
-                <Button Content="Из буфера…" Click="Paste" ToolTip="Сопоставить столбцы текста с табуляцией · Ctrl+V в таблице" IsEnabled="{Binding CanAdd}"/>
-                <Button Content="Из XLSX…" Click="OpenBook" ToolTip="Выбрать книгу, затем лист и столбцы" IsEnabled="{Binding CanAdd}"/>
-                <Button Content="Лист строки…" Click="ReportRow" ToolTip="Расчётный лист выбранного исполнения · Ctrl+P" IsEnabled="{Binding HasSelection}"/>
-                <Button Content="В раскрой…" Click="Transfer" IsEnabled="{Binding HasRows}"
+                <Button Content="Из буфера…" ui:HelpContext.Topic="batch.import" Click="Paste" ToolTip="Сопоставить столбцы текста с табуляцией · Ctrl+V в таблице" IsEnabled="{Binding CanAdd}"/>
+                <Button Content="Из XLSX…" ui:HelpContext.Topic="batch.import" Click="OpenBook" ToolTip="Выбрать книгу, затем лист и столбцы" IsEnabled="{Binding CanAdd}"/>
+                <Button Content="Лист строки…" ui:HelpContext.Topic="report" Click="ReportRow" ToolTip="Расчётный лист выбранного исполнения · Ctrl+P" IsEnabled="{Binding HasSelection}"/>
+                <Button Content="В раскрой…" ui:HelpContext.Topic="batch.cut" Click="Transfer" IsEnabled="{Binding HasRows}"
                     ToolTip="Проверить и передать отмеченные видимые исполнения"/>
                 <Button Content="Все в CSV…" Click="ToCsv" IsEnabled="{Binding HasRows}"/>
                 <Button Content="Все в XLSX…" Click="ToBook" IsEnabled="{Binding HasRows}"/>

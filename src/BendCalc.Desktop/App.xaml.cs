@@ -11,7 +11,16 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        if (MainWindow == null) new MainWindow().Show();
+        if (MainWindow != null) return;
+        var window = new MainWindow();
+        MainWindow = window;
+        void OfferOnce(object? sender, EventArgs args)
+        {
+            window.ContentRendered -= OfferOnce;
+            OnboardingWindow.OfferFirstRun(window);
+        }
+        window.ContentRendered += OfferOnce;
+        window.Show();
     }
 }
 

@@ -1,6 +1,7 @@
 <UserControl x:Class="BendCalc.Desktop.BlankView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="clr-namespace:BendCalc.Desktop"
     TextElement.FontWeight="Normal">
     <UserControl.Resources>
         <Style x:Key="TextCell" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
@@ -19,8 +20,8 @@
     <Grid Margin="14,8,14,10">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,6">
-            <Button DockPanel.Dock="Right" Content="Расчётный лист…" Click="ReportPart"/>
-            <Button Content="В раскрой…" DockPanel.Dock="Right" Click="Transfer" Style="{StaticResource Primary}"
+            <Button DockPanel.Dock="Right" Content="Расчётный лист…" ui:HelpContext.Topic="report" Click="ReportPart"/>
+            <Button Content="В раскрой…" DockPanel.Dock="Right" ui:HelpContext.Topic="cut" Click="Transfer" Style="{StaticResource Primary}"
                 IsEnabled="{Binding Blank.CanTransfer}" ToolTip="Перенести независимый снимок полной длины заготовки"/>
             <Button Content="Сбросить ввод…" DockPanel.Dock="Right" Click="Reset"/>
             <TextBlock Style="{StaticResource Heading}"><Run Text="{Binding FormName,Mode=OneWay}"/> · <Run Text="{Binding Blank.SectionDescription,Mode=OneWay}"/> мм</TextBlock>
@@ -31,14 +32,14 @@
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="0.85*" MinHeight="75"/><RowDefinition Height="4"/><RowDefinition Height="1.5*" MinHeight="100"/></Grid.RowDefinitions>
                 <StackPanel>
                     <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="Удалить" Click="RemoveAllowance"/>
-                        <Button DockPanel.Dock="Right" Content="+ Припуск" Click="AddAllowance" IsEnabled="{Binding CanAdd}"/>
+                        <Button DockPanel.Dock="Right" Content="Удалить" ui:HelpContext.Topic="allowances" Click="RemoveAllowance"/>
+                        <Button DockPanel.Dock="Right" Content="+ Припуск" ui:HelpContext.Topic="allowances" Click="AddAllowance" IsEnabled="{Binding CanAdd}"/>
                         <TextBlock Text="Припуски" Style="{StaticResource Heading}"/>
                     </DockPanel>
                     <TextBlock Text="Каждая операция — отдельная строка. Длина со знаком, без нулевых и повторных эффектов."
                         Style="{StaticResource Note}" Margin="0,3,0,6"/>
                 </StackPanel>
-                <DataGrid x:Name="Rows" Grid.Row="1" ItemsSource="{Binding Allowances}" AutomationProperties.Name="Состав припусков"
+                <DataGrid x:Name="Rows" Grid.Row="1" ui:HelpContext.Topic="allowances" ItemsSource="{Binding Allowances}" AutomationProperties.Name="Состав припусков"
                     AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
                     SelectionMode="Single" RowHeight="33" ColumnHeaderHeight="30" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                     Background="White" AlternatingRowBackground="#F5FAFB" HorizontalGridLinesBrush="{StaticResource Stroke}"
@@ -70,13 +71,13 @@
                                         AutomationProperties.Name="Толщина стенки в миллиметрах"/>
                                 </DockPanel>
                                 <TextBlock Text="Источник массовых свойств" Style="{StaticResource Heading}"/>
-                                <ComboBox ItemsSource="{Binding Materials}" DisplayMemberPath="Name" SelectedValuePath="Key"
+                                <ComboBox ui:HelpContext.Topic="density" ItemsSource="{Binding Materials}" DisplayMemberPath="Name" SelectedValuePath="Key"
                                     SelectedValue="{Binding MaterialKey,Mode=TwoWay}" AutomationProperties.Name="Источник массовых свойств"/>
                                 <TextBlock Text="{Binding MaterialNote}" Style="{StaticResource Note}" Margin="0,6"/>
-                                <Button Content="Создать свою запись из этой" HorizontalAlignment="Left" Click="CopyMaterial"
+                                <Button Content="Создать свою запись из этой" HorizontalAlignment="Left" ui:HelpContext.Topic="density" Click="CopyMaterial"
                                     Visibility="{Binding IsPublished,Converter={StaticResource Visibility}}"/>
-                                <ItemsControl ItemsSource="{Binding MaterialFields}" ItemTemplate="{StaticResource Input}"/>
-                                <Button Content="Подтвердить массу для этого сечения" Click="ConfirmWeight"
+                                <ItemsControl ui:HelpContext.Topic="density" ItemsSource="{Binding MaterialFields}" ItemTemplate="{StaticResource Input}"/>
+                                <Button Content="Подтвердить массу для этого сечения" ui:HelpContext.Topic="density" Click="ConfirmWeight"
                                     Visibility="{Binding NeedLinear,Converter={StaticResource Visibility}}"/>
                             </StackPanel>
                         </ScrollViewer>
@@ -84,13 +85,13 @@
                     <TabItem Header="Поправка">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel TextElement.FontWeight="Normal" Margin="12,7,14,12">
-                                <CheckBox IsChecked="{Binding UseCorrection}">
+                                <CheckBox ui:HelpContext.Topic="allowances" IsChecked="{Binding UseCorrection}">
                                     <TextBlock Text="Применить отдельную поправку к этой форме" TextWrapping="Wrap"/>
                                 </CheckBox>
                                 <TextBlock Text="Не указывайте уже учтённый эффект. Отсутствие поправки не равно измеренному нулю."
                                     Style="{StaticResource Note}"/>
-                                <ItemsControl ItemsSource="{Binding CorrectionFields}" ItemTemplate="{StaticResource Input}"/>
-                                <Button Click="ConfirmCorrection" Visibility="{Binding NeedApproval,Converter={StaticResource Visibility}}">
+                                <ItemsControl ui:HelpContext.Topic="allowances" ItemsSource="{Binding CorrectionFields}" ItemTemplate="{StaticResource Input}"/>
+                                <Button ui:HelpContext.Topic="allowances" Click="ConfirmCorrection" Visibility="{Binding NeedApproval,Converter={StaticResource Visibility}}">
                                     <TextBlock Text="Подтвердить применимость к текущей форме и материалу" TextWrapping="Wrap"/>
                                 </Button>
                             </StackPanel>

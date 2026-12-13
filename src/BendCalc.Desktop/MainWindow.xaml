@@ -13,13 +13,13 @@
                         Stroke="#80E4D9" StrokeThickness="3" Margin="1,0,10,0" VerticalAlignment="Center"/>
                     <TextBlock Text="BendCalc" Foreground="White" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </StackPanel>
-                <Button DockPanel.Dock="Right" Content="Справка · F1" Click="HelpClick" ToolTip="Поиск в автономной справке"/>
+                <Button x:Name="MainGuide" DockPanel.Dock="Right" Content="Справка · F1" Click="HelpClick" AutomationProperties.AcceleratorKey="F1" ToolTip="Поиск в автономной справке"/>
                 <WrapPanel>
-                    <Button Content="Новый" Click="NewClick" ToolTip="Новый проект · Ctrl+N"/>
-                    <Button Content="Открыть" Click="OpenClick" ToolTip="Открыть проект · Ctrl+O"/>
-                    <Button Content="Сохранить" Click="SaveClick" ToolTip="Сохранить проект · Ctrl+S"/>
-                    <Button Content="Сохранить как…" Click="CopyClick" ToolTip="Сохранить в новый файл · Ctrl+Shift+S"/>
-                    <Button Content="Из копии" Click="BackupClick" ToolTip="Восстановить предыдущее сохранение"/>
+                    <Button Content="Новый" Click="NewClick" ui:HelpContext.Topic="projects" ToolTip="Новый проект · Ctrl+N"/>
+                    <Button Content="Открыть" Click="OpenClick" ui:HelpContext.Topic="projects" ToolTip="Открыть проект · Ctrl+O"/>
+                    <Button Content="Сохранить" Click="SaveClick" ui:HelpContext.Topic="projects" ToolTip="Сохранить проект · Ctrl+S"/>
+                    <Button Content="Сохранить как…" Click="CopyClick" ui:HelpContext.Topic="projects" ToolTip="Сохранить в новый файл · Ctrl+Shift+S"/>
+                    <Button Content="Из копии" Click="BackupClick" ui:HelpContext.Topic="projects" ToolTip="Восстановить предыдущее сохранение"/>
                     <Button Content="↶" FontSize="16" Padding="9,2" ToolTip="Отменить · Ctrl+Z" AutomationProperties.Name="Отменить"
                         IsEnabled="{Binding CanUndo}" Click="UndoClick"/>
                     <Button Content="↷" FontSize="16" Padding="9,2" ToolTip="Повторить · Ctrl+Y" AutomationProperties.Name="Повторить"
@@ -29,7 +29,7 @@
         </Border>
         <Border DockPanel.Dock="Bottom" Padding="14,3" Background="#E5EEF2">
             <DockPanel>
-                <Button x:Name="OutputButton" DockPanel.Dock="Right" Content="{Binding OutputCaption}" Click="OutputClick"
+                <Button x:Name="OutputButton" DockPanel.Dock="Right" Content="{Binding OutputCaption}" Click="OutputClick" ui:HelpContext.Topic="output"
                     Margin="12,0,0,0" Padding="9,2" MinHeight="25" ToolTip="Единицы и округление итогов · Ctrl+U"/>
                 <TextBlock DockPanel.Dock="Right" Text="Ввод: мм · °    |    Автономно" Margin="12,0,0,0"
                     VerticalAlignment="Center" Style="{StaticResource Note}"/>
@@ -77,8 +77,8 @@
                             <StackPanel>
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Content="DXF…" MinHeight="24" Padding="8,2" Margin="8,0,0,0"
-                                        ToolTip="Выбрать цепочку из DXF или экспортировать деталь" Click="DxfClick"/>
-                                    <Button DockPanel.Dock="Right" Content="Лист…" MinHeight="24" Padding="8,2" Margin="8,0,0,0" Click="ReportPart" ToolTip="Расчётный лист текущей детали · Ctrl+P"/>
+                                        ToolTip="Выбрать цепочку из DXF или экспортировать деталь" Click="DxfClick" ui:HelpContext.Topic="dxf"/>
+                                    <Button DockPanel.Dock="Right" Content="Лист…" MinHeight="24" Padding="8,2" Margin="8,0,0,0" Click="ReportPart" ui:HelpContext.Topic="report" ToolTip="Расчётный лист текущей детали · Ctrl+P"/>
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding FormVersion}" Margin="10,3,0,0" Style="{StaticResource Note}"/>
                                     <TextBlock Text="{Binding FormName}" FontSize="18" FontWeight="SemiBold"
                                         TextTrimming="CharacterEllipsis" ToolTip="{Binding FormName}"/>
@@ -126,7 +126,6 @@
                                 <TextBlock Text="Исправьте исходные данные" Style="{StaticResource Heading}"/>
                                 <ItemsControl ItemsSource="{Binding Drawing.Diagnostics}" ItemTemplate="{StaticResource Issue}"
                                     AutomationProperties.LiveSetting="Assertive"/>
-                                <Button Margin="0,8,0,0" Content="Справка об ошибке" HorizontalAlignment="Left" Click="HelpClick"/>
                             </StackPanel>
                         </ScrollViewer>
                         <GridSplitter Grid.Row="3" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" HorizontalAlignment="Stretch"
@@ -174,22 +173,22 @@
                             <StackPanel Margin="14,9,14,14">
                                 <ComboBox x:Name="CompactCatalog" ItemsSource="{Binding Catalog}" DisplayMemberPath="Name" Visibility="Collapsed"
                                     SelectedItem="{Binding SelectedForm, Mode=TwoWay}" AutomationProperties.Name="Каталог форм"/>
-                                <Button Content="Координаты и шаблоны…" Click="CoordinatesClick" Margin="0,3,0,6"
+                                <Button Content="Координаты и шаблоны…" Click="CoordinatesClick" ui:HelpContext.Topic="coordinates" Margin="0,3,0,6"
                                     ToolTip="Отдельный координатный конструктор, ограничения, версии шаблонов"/>
                                 <StackPanel Visibility="{Binding IsTemplate, Converter={StaticResource Visibility}}">
                                     <TextBlock Text="Размерная база" Style="{StaticResource Heading}"/>
-                                    <ComboBox ItemsSource="{Binding Layouts}" SelectedItem="{Binding SelectedLayout,Mode=TwoWay}"
+                                    <ComboBox ui:HelpContext.Topic="bases" ItemsSource="{Binding Layouts}" SelectedItem="{Binding SelectedLayout,Mode=TwoWay}"
                                         DisplayMemberPath="Name" AutomationProperties.Name="Размерная база"/>
                                     <TextBlock Text="{Binding SelectedLayout.Hint, FallbackValue=''}" Margin="0,6" Style="{StaticResource Note}"/>
                                     <ItemsControl ItemsSource="{Binding Dimensions}" ItemTemplate="{StaticResource Input}"/>
-                                    <Button Content="В конструктор" Click="ToChainClick" IsEnabled="{Binding Drawing.IsValid}" Margin="0,6,0,0"
+                                    <Button Content="В конструктор" Click="ToChainClick" ui:HelpContext.Topic="chain" IsEnabled="{Binding Drawing.IsValid}" Margin="0,6,0,0"
                                         ToolTip="Перенести текущую форму в отдельные редактируемые звенья"/>
                                 </StackPanel>
                                 <StackPanel Visibility="{Binding IsChain, Converter={StaticResource Visibility}}">
                                     <Border Background="#EAF5F4" Padding="8" CornerRadius="5" Visibility="{Binding HasDxf,Converter={StaticResource Visibility}}">
                                         <StackPanel>
                                             <TextBlock Text="{Binding DxfSummary}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                                            <Button Content="Сверка источника…" HorizontalAlignment="Left" Click="DxfCheck"/>
+                                            <Button Content="Сверка источника…" HorizontalAlignment="Left" Click="DxfCheck" ui:HelpContext.Topic="dxf"/>
                                         </StackPanel>
                                     </Border>
                                     <TextBlock Text="Цепочка звеньев" Style="{StaticResource Heading}"/>
@@ -232,7 +231,7 @@
                                 </StackPanel>
                                 <Border Style="{StaticResource Line}"/>
                                 <TextBlock Text="Сечение" Style="{StaticResource Heading}"/>
-                                <ComboBox ItemsSource="{Binding SectionOptions}" SelectedValue="{Binding SectionName,Mode=TwoWay}"
+                                <ComboBox ui:HelpContext.Topic="section" ItemsSource="{Binding SectionOptions}" SelectedValue="{Binding SectionName,Mode=TwoWay}"
                                     SelectedValuePath="Key" DisplayMemberPath="Name" AutomationProperties.Name="Форма сечения"/>
                                 <ItemsControl ItemsSource="{Binding SectionFields}" ItemTemplate="{StaticResource Input}"/>
                                 <Border Style="{StaticResource Line}"/>
@@ -270,9 +269,9 @@
                                     <Button Content="Свои данные" Click="OwnMethod"/>
                                     <Button Content="Пример" Click="ExampleClick"/>
                                     <Button Content="О методе" Click="MethodHelp"/>
-                                    <Button Content="Листовая развёртка…" Click="StripClick" ToolTip="Несколько гибов, линии гиба и DXF полосы"/>
-                                    <Button Content="Профили…" Click="ProfilesClick" ToolTip="Калибровка и архив версий"/>
-                                    <Button Content="Лист…" Click="MethodReport" ToolTip="Расчётный лист методики · Ctrl+P"/>
+                                    <Button Content="Листовая развёртка…" Click="StripClick" ui:HelpContext.Topic="sheet" ToolTip="Несколько гибов, линии гиба и DXF полосы"/>
+                                    <Button Content="Профили…" Click="ProfilesClick" ui:HelpContext.Topic="profiles" ToolTip="Калибровка и архив версий"/>
+                                    <Button Content="Лист…" Click="MethodReport" ui:HelpContext.Topic="report" ToolTip="Расчётный лист методики · Ctrl+P"/>
                                 </WrapPanel>
                                 <TextBlock Text="Методика использует свои поля, а не текущий эскиз." Style="{StaticResource Note}" Margin="0,2,0,8"/>
                             </StackPanel>

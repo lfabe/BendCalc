@@ -77,7 +77,7 @@ public partial class TubeView : UserControl
         if (Orbit != null && Map.SelectedItem is TubeMapRow row) Orbit.Highlight = row.Id;
     }
     private void Sheet(object sender, RoutedEventArgs e) => ReportWindow.OpenFor(Host, Model.Sheet);
-    private void Guide(object sender, RoutedEventArgs e) => new HelpWindow("Труба 3D") { Owner = Host }.Show();
+    private void Guide(object sender, RoutedEventArgs e) => HelpWindow.OpenTopic(Host, "spatial");
     private void SaveCsv(object sender, RoutedEventArgs e) => Export(false);
     private void SaveBook(object sender, RoutedEventArgs e) => Export(true);
     private void Export(bool book)

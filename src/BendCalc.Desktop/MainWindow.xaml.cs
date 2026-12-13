@@ -14,6 +14,7 @@ public partial class MainWindow : Window
 {
     private const string Filter = "Проект BendCalc (*.bcproj)|*.bcproj";
     private readonly Workspace workspace = new();
+    private WeakReference<FrameworkElement>? lastEditor;
 
     public MainWindow()
     {
@@ -54,7 +55,12 @@ public partial class MainWindow : Window
 
     private void KeyShortcut(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.F1) { ShowHelp(); e.Handled = true; return; }
+        if (e.Key == Key.F1)
+        {
+            e.Handled = true;
+            ShowHelp(ResolveHelp(e.OriginalSource as DependencyObject));
+            return;
+        }
         if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S)
         {
             SaveProject(true);
@@ -106,7 +112,13 @@ public partial class MainWindow : Window
     }
     private void DxfCheck(object sender, RoutedEventArgs e) => new DxfWindow(workspace, true) { Owner = this }.ShowDialog();
     private void ReportPart(object sender, RoutedEventArgs e) => ReportWindow.OpenFor(this, workspace, false);
-    private void HelpClick(object sender, RoutedEventArgs e) => ShowHelp();
+    private void HelpClick(object sender, RoutedEventArgs e) => ShowHelp(ResolveHelp(MainGuide));
+    private string ResolveHelp(DependencyObject? source)
+    {
+        if (source == MainGuide && lastEditor != null && lastEditor.TryGetTarget(out var editor) &&
+            editor.IsVisible && GetWindow(editor) == this) source = editor;
+        return HelpContext.Resolve(this, source);
+    }
     private void UndoClick(object sender, RoutedEventArgs e) => workspace.Undo();
     private void RedoClick(object sender, RoutedEventArgs e) => workspace.Redo();
     private void ZoomInClick(object sender, RoutedEventArgs e) => Diagram.Zoom(1.2);
@@ -153,15 +165,44 @@ public partial class MainWindow : Window
         MethodEditor.ScrollToTop();
     }
 
-    private void ShowHelp(string? query = null)
+    private void ShowHelp(string id) => HelpWindow.OpenTopic(this, id);
+
+    internal string CurrentHelp(object? context)
     {
-        query ??= Modes.SelectedItem == SpatialTab ? "Труба 3D" :
-            Modes.SelectedItem == BatchTab ? "Исполнения" : Modes.SelectedItem == CutTab ? "Раскрой" :
-            Modes.SelectedItem == BlankTab ? "Заготовка и масса" : Modes.SelectedItem == ToolsTab
-            ? workspace.Evaluation.Diagnostics.FirstOrDefault()?.Code ?? workspace.ActiveMethod.Id
-            : workspace.Drawing.Diagnostics.FirstOrDefault()?.Code ?? "";
-        var help = new HelpWindow(query) { Owner = this };
-        help.Show();
+        if (Modes.SelectedItem == BatchTab)
+            return context is BatchRow { IsValid: false } row ? row.Notices.FirstOrDefault()?.Code ?? "batch" : "batch";
+        if (Modes.SelectedItem == CutTab) return "cut";
+        if (Modes.SelectedItem == SpatialTab) return "spatial";
+        if (Modes.SelectedItem == BlankTab)
+        {
+            if (context is AllowanceRow) return "allowances";
+            if (context is Field field && workspace.Blank.MaterialFields.Contains(field)) return "density";
+            return "blank";
+        }
+        if (Modes.SelectedItem == ToolsTab)
+            return context is Field input ? FieldError(input, workspace.Evaluation.Diagnostics) ?? workspace.ActiveMethod.Id
+                : workspace.ActiveMethod.Id;
+        if (context is BendCalc.Geometry.TemplateInfo template) return template.Id;
+        if (context is Field dimension)
+        {
+            if (FieldError(dimension, workspace.Drawing.Diagnostics) is { } code) return code;
+            if (workspace.SectionFields.Contains(dimension)) return "section";
+            if (workspace.PositionFields.Contains(dimension)) return "geometry";
+            if (workspace.IsChain) return "chain";
+            return HelpContext.DimensionTopic(dimension, workspace.SelectedForm?.Id ?? "geometry");
+        }
+        if (context is ChainLink || workspace.IsChain) return "chain";
+        return "geometry";
+    }
+
+    private static string? FieldError(Field field, IReadOnlyList<Notice> notices)
+    {
+        string alias = field.Key switch
+        {
+            "size" => "Сечение", "height" => "Высота сечения", "orientation" => "Ориентация сечения",
+            "heading" => "ψ", _ => field.Key
+        };
+        return notices.FirstOrDefault(n => n.Target == field.Label || n.Target == field.Key || n.Target == alias)?.Code;
     }
 
     private bool Ask(string prompt) => MessageBox.Show(this, prompt, "BendCalc", MessageBoxButton.YesNo,
@@ -310,13 +351,15 @@ public partial class MainWindow : Window
     }
     private void EditorFocused(object sender, KeyboardFocusChangedEventArgs e)
     {
+        if (e.NewFocus is FrameworkElement element && element != MainGuide)
+            lastEditor = new(element);
         if (e.NewFocus is TextBox { DataContext: Field field } && Modes.SelectedIndex == 0) Diagram.Highlight(field);
     }
     private void EditDimension(Field field, bool direct)
     {
         if (direct)
         {
-            var dialog = new DimensionWindow(field) { Owner = this };
+            var dialog = new DimensionWindow(field, CurrentHelp(field)) { Owner = this };
             if (dialog.ShowDialog() == true) field.Text = dialog.Value;
             return;
         }

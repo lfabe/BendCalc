@@ -1,6 +1,5 @@
 using System.IO;
 using System.Windows;
-using System.Windows.Input;
 using BendCalc.Desktop.Presentation;
 using Microsoft.Win32;
 
@@ -82,11 +81,4 @@ public partial class DxfWindow : Window
             MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes &&
             workspace.ApplyDxf(editor)) DialogResult = true;
     });
-    private void HelpClick(object sender, RoutedEventArgs e) => new HelpWindow("DXF") { Owner = this }.Show();
-    private void Shortcut(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.F1) return;
-        HelpClick(sender, e);
-        e.Handled = true;
-    }
 }

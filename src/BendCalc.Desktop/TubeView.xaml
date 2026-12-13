@@ -31,7 +31,7 @@
             <Button Content="Пример" Click="ShowExample" ToolTip="Два гиба с поворотом плоскости"/>
             <Button Content="Карта CSV…" Click="SaveCsv" IsEnabled="{Binding Valid}"/>
             <Button Content="Карта XLSX…" Click="SaveBook" IsEnabled="{Binding Valid}"/>
-            <Button Content="Расчётный лист…" Click="Sheet" ToolTip="Печать в HTML или PDF · Ctrl+P"/>
+            <Button Content="Расчётный лист…" ui:HelpContext.Topic="report" Click="Sheet" ToolTip="Печать в HTML или PDF · Ctrl+P"/>
             <Button Content="О методе" Click="Guide" ToolTip="Ограничения пространственного расчёта · F1"/>
         </WrapPanel>
         <Grid>

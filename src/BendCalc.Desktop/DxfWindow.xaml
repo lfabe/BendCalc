@@ -2,8 +2,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ui="clr-namespace:BendCalc.Desktop"
-    Title="Обмен DXF · BendCalc" Width="1150" Height="755" MinWidth="744" MinHeight="505"
-    Style="{StaticResource AppWindow}" WindowStartupLocation="CenterOwner" PreviewKeyDown="Shortcut">
+    ui:HelpContext.Topic="dxf" Title="Обмен DXF · BendCalc" Width="1150" Height="755" MinWidth="744" MinHeight="505"
+    Style="{StaticResource AppWindow}" WindowStartupLocation="CenterOwner">
     <Window.Resources>
         <Style TargetType="DataGrid">
             <Setter Property="AutoGenerateColumns" Value="False"/>
@@ -24,7 +24,7 @@
     </Window.Resources>
     <DockPanel Margin="14,10">
         <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-            <Button Content="Справка · F1" Click="HelpClick" DockPanel.Dock="Left"/>
+            <Button Content="Справка · F1" ui:HelpContext.Navigate="." AutomationProperties.AcceleratorKey="F1" DockPanel.Dock="Left"/>
             <Button Content="Закрыть" IsCancel="True" DockPanel.Dock="Right" Margin="6,0,0,0"/>
             <TextBlock Style="{StaticResource Note}" Text="Оригинал не изменяется. Листы и внешние ссылки в расчёт не входят."
                 VerticalAlignment="Center" Margin="10,0"/>

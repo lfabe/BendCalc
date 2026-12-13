@@ -27,11 +27,13 @@ internal static partial class Program
         foreach (var text in new[] { "", " ", "-", "1,", "1.2,3", "NaN", "∞", "2e999", "1 200", "1,2,3" })
             Check(Parse(text) == null, "Invalid numeric draft accepted: " + text);
         Geometry();
+        OnboardingChecks();
         Projects();
         Methods();
         BlankChecks();
         BatchChecks();
         ReportChecks();
+        DocumentationChecks();
         DxfChecks();
         WindingChecks();
         SpatialChecks();

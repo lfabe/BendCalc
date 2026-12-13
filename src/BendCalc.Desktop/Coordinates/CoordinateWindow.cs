@@ -50,8 +50,11 @@ public sealed class CoordinateWindow : Window
     private Guid draftId=Guid.NewGuid();
     private bool updating;
 
+    internal string CurrentHelp => tabs.SelectedIndex is 2 or 3 ? "templates" : "coordinates";
+
     public CoordinateWindow()
     {
+        HelpContext.SetTopic(this, "coordinates");
         Title="Координаты и шаблоны · BendCalc";
         Width=1120; Height=760; MinWidth=620; MinHeight=405; WindowStartupLocation=WindowStartupLocation.CenterOwner;
         if(TryFindResource("AppWindow") is Style w) Style=w;
@@ -70,11 +73,12 @@ public sealed class CoordinateWindow : Window
         html=Key("HTML…",()=>ExportReport(false));
         footer.Children.Add(Bar(Key("Построить по координатам",()=>Compute(false)),
             Key("Рассчитать шаблон с исполнением",()=>Compute(true)),export,pdf,html,
-            new Button { Content="Закрыть",IsCancel=true,Margin=new(0,0,6,4) }));
+            HelpContext.Guide(), new Button { Content="Закрыть",IsCancel=true,Margin=new(0,0,6,4) }));
         DockPanel.SetDock(footer,Dock.Bottom); panel.Children.Add(footer);
         tabs.Margin=new(0,8,0,0); panel.Children.Add(tabs);
 
         var baseFields=new StackPanel { Margin=new(12) };
+        HelpContext.SetTopic(section, "section");
         Pair(baseFields,"Сечение",section);
         Input(baseFields,"size","Диаметр, ширина или размер под ключ, мм");
         Input(baseFields,"height","Высота прямоугольного сечения, мм");
@@ -155,6 +159,7 @@ public sealed class CoordinateWindow : Window
     private void Input(Panel parent,string key,string label)
     {
         var b=new TextBox();
+        if (key is "size" or "height" or "orientation") HelpContext.SetTopic(b, "section");
         inputs.Add(key,b); Pair(parent,label,b);
         b.TextChanged+=(_,_)=>Invalidate();
     }
@@ -397,9 +402,11 @@ public sealed class CoordinateWindow : Window
             var selector=new ListBox { ItemsSource=records,DisplayMemberPath=nameof(TemplatePick.Title) };
             var host=new DockPanel { Margin=new(12) };
             var open=new Button { Content="Открыть выбранную версию",IsDefault=true,Margin=new(0,8,0,0) };
-            DockPanel.SetDock(open,Dock.Bottom);host.Children.Add(open);host.Children.Add(selector);
+            var actions=Bar(HelpContext.Guide(),open);
+            DockPanel.SetDock(actions,Dock.Bottom);host.Children.Add(actions);host.Children.Add(selector);
             var dialog=new Window { Title="Каталог шаблонов",Owner=this,Width=550,Height=410,Content=host,
                 WindowStartupLocation=WindowStartupLocation.CenterOwner };
+            HelpContext.SetTopic(dialog,"templates");
             open.Click+=(_,_)=> { if(selector.SelectedItem is TemplatePick)dialog.DialogResult=true; };
             if(dialog.ShowDialog()!=true || selector.SelectedItem is not TemplatePick p) return;
             var s=archive.Open(p.Id,p.Version);

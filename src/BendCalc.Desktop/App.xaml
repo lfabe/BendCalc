@@ -179,6 +179,11 @@
                 <StackPanel>
                     <TextBlock Text="{Binding Caption}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#842F07"/>
                     <TextBlock Text="{Binding Hint}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    <Button ui:HelpContext.Navigate="{Binding Code}" HorizontalAlignment="Left" Margin="0,6,0,0"
+                        MinHeight="24" Padding="7,2" ToolTip="Открыть статью об этой диагностике · F1"
+                        AutomationProperties.Name="{Binding Code, StringFormat='Справка: {0}'}">
+                        <TextBlock Text="{Binding Code, StringFormat='Справка: {0}'}"/>
+                    </Button>
                 </StackPanel>
             </Border>
         </DataTemplate>

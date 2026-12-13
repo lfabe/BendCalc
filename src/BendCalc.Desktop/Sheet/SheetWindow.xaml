@@ -1,9 +1,10 @@
 <Window x:Class="BendCalc.Desktop.Sheet.SheetWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="clr-namespace:BendCalc.Desktop"
     xmlns:app="clr-namespace:BendCalc.Desktop"
     xmlns:sheet="clr-namespace:BendCalc.Desktop.Sheet"
-    Title="Листовая развёртка · BendCalc" Width="1160" Height="780" MinWidth="650" MinHeight="425"
+    ui:HelpContext.Topic="sheet" Title="Листовая развёртка · BendCalc" Width="1160" Height="780" MinWidth="650" MinHeight="425"
     WindowStartupLocation="CenterOwner" Style="{StaticResource AppWindow}">
     <DockPanel Margin="16">
         <StackPanel DockPanel.Dock="Top">
@@ -23,9 +24,10 @@
             <TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,6,0,8" AutomationProperties.LiveSetting="Polite"/>
             <WrapPanel>
                 <Button Content="Посчитать развёртку" Click="CalculateClick" Margin="0,0,8,0" IsDefault="True"/>
-                <Button x:Name="DxfButton" Content="DXF развёртки…" Click="DxfClick" Margin="0,0,8,0" IsEnabled="False"/>
-                <Button x:Name="PdfButton" Content="PDF…" Click="PdfClick" Margin="0,0,8,0" IsEnabled="False"/>
-                <Button x:Name="HtmlButton" Content="HTML…" Click="HtmlClick" Margin="0,0,8,0" IsEnabled="False"/>
+                <Button x:Name="DxfButton" Content="DXF развёртки…" ui:HelpContext.Topic="dxf" Click="DxfClick" Margin="0,0,8,0" IsEnabled="False"/>
+                <Button x:Name="PdfButton" Content="PDF…" ui:HelpContext.Topic="report" Click="PdfClick" Margin="0,0,8,0" IsEnabled="False"/>
+                <Button x:Name="HtmlButton" Content="HTML…" ui:HelpContext.Topic="report" Click="HtmlClick" Margin="0,0,8,0" IsEnabled="False"/>
+                <Button Content="Справка · F1" ui:HelpContext.Navigate="." AutomationProperties.AcceleratorKey="F1" Margin="0,2,8,2"/>
                 <Button Content="Закрыть" IsCancel="True"/>
             </WrapPanel>
         </StackPanel>
@@ -65,8 +67,8 @@
                         <WrapPanel>
                             <Button Content="Добавить гиб и полку" Click="AddClick" Margin="0,0,6,0"/>
                             <Button Content="Убрать последний гиб и полку" Click="RemoveClick" Margin="0,0,6,0"/>
-                            <Button Content="Таблица для выбранного гиба…" Click="TableClick" Margin="0,0,6,0"/>
-                            <Button Content="Снять таблицу" Click="ClearTableClick"/>
+                            <Button Content="Таблица для выбранного гиба…" ui:HelpContext.Topic="profiles" Click="TableClick" Margin="0,0,6,0"/>
+                            <Button Content="Снять таблицу" ui:HelpContext.Topic="profiles" Click="ClearTableClick"/>
                         </WrapPanel>
                     </StackPanel>
                     <DataGrid Grid.Row="3" x:Name="Folds" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
