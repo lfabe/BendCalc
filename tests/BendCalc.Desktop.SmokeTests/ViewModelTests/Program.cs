@@ -34,6 +34,13 @@ internal static partial class Program
         BatchChecks();
         ReportChecks();
         DocumentationChecks();
+        HelpQuickChecks();
+        HelpDiagramDataChecks();
+        var visualControl = new HelpPage("Коротко о гибе", "Формула расчёта подробно.") { Id = "test-nonexistent" };
+        Check(Help.DetailMatch(visualControl, "формула") &&
+            !Help.DetailMatch(visualControl, " ") &&
+            !Help.DetailMatch(visualControl, "коротко"), "Search match hidden in article details was not identified.");
+
         DxfChecks();
         WindingChecks();
         SpatialChecks();

@@ -40,6 +40,18 @@ public static class Help
             .Select(entry => entry.Page).ToArray();
     }
 
+    /// <summary>True when a matched search term is visible only after opening Details.</summary>
+    public static bool DetailMatch(HelpPage page, string? query)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        var words = TopicKey(Fold(query)).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return false;
+        var visible = Fold($"{page.Id} {page.Title} {string.Join(' ', HelpQuick.For(page))}");
+        var details = Fold(page.Text);
+        return words.Any(word => details.Contains(word, StringComparison.Ordinal) &&
+            !visible.Contains(word, StringComparison.Ordinal));
+    }
+
     // Fold once per page. Pasted diagnostic codes often use Cyrillic look-alikes or a nonbreaking hyphen.
     private sealed class SearchEntry(HelpPage page)
     {
@@ -47,7 +59,7 @@ public static class Help
         public string Id { get; } = Fold(page.Id);
         public string Title { get; } = Fold(page.Title);
         public string Keywords { get; } = Fold(page.Keywords);
-        public string Full { get; } = Fold($"{page.Id} {page.Title} {page.Category} {page.Keywords} {page.Text}");
+        public string Full { get; } = Fold($"{page.Id} {page.Title} {page.Category} {page.Keywords} {page.Text} {string.Join(' ', HelpQuick.For(page))}");
     }
 
     private static string Fold(string? text) =>

@@ -74,6 +74,7 @@ public partial class HelpWindow : Window
         Matches.Visibility = Matches.Items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         SearchStatus.Text = query.Length == 0 ? "" : Matches.Items.Count == 0 ? "Ничего не найдено. Измените запрос или выберите статью в оглавлении."
             : $"Найдено: {Matches.Items.Count} · Enter откроет статью";
+        UpdateDetailHint();
     }
 
     private void ReadTopic(object sender, SelectionChangedEventArgs e)
@@ -117,9 +118,7 @@ public partial class HelpWindow : Window
             Topics.SelectedItem = page;
             Topics.ScrollIntoView(page);
             if ((Matches.SelectedItem as HelpPage)?.Id != page.Id) Matches.SelectedIndex = -1;
-            TopicTitle.Text = page.Title;
-            TopicText.Text = page.Text;
-            TopicText.Select(0, 0);
+            PresentArticle(page);
             Body.ScrollToTop();
             BackButton.IsEnabled = position > 0;
             ForwardButton.IsEnabled = position + 1 < history.Count;
@@ -152,11 +151,18 @@ public partial class HelpWindow : Window
     private void HelpKeys(object sender, KeyEventArgs e)
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (Inspection.Visibility == Visibility.Visible && InspectKey(key)) { e.Handled = true; return; }
         switch (key)
         {
             case Key.Escape: Close(); break;
             case Key.F1: Navigate(Article("keyboard")); Body.Focus(); break;
             case Key.F when Keyboard.Modifiers == ModifierKeys.Control: FindText(); break;
+            case Key.D when Keyboard.Modifiers == ModifierKeys.Control:
+                Details.IsExpanded = !Details.IsExpanded;
+                if (Details.IsExpanded) TopicText.Focus();
+                else Body.Focus();
+                Details.BringIntoView(new Rect(0, 0, 4, 4));
+                break;
             case Key.Home when Keyboard.Modifiers == ModifierKeys.Control:
                 TopicText.Select(0, 0); Body.ScrollToTop(); Body.Focus(); break;
             case Key.Left when Keyboard.Modifiers == ModifierKeys.Alt: Move(-1); break;

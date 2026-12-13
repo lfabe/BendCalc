@@ -11,7 +11,8 @@
             <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
         </DataTemplate>
     </Window.Resources>
-    <DockPanel Margin="15,11,15,14">
+    <Grid>
+    <DockPanel x:Name="Reader" Margin="15,11,15,14">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,7">
             <Button DockPanel.Dock="Right" Content="Закрыть" Click="CloseHelp" Margin="6,2,0,2"
                 ToolTip="Закрыть справку · Esc" AutomationProperties.AcceleratorKey="Esc"/>
@@ -32,7 +33,7 @@
             <Grid Grid.Column="1" Margin="0,2">
                 <TextBox x:Name="Search" MaxLength="180" AutomationProperties.Name="Найти в справке"
                     AutomationProperties.AcceleratorKey="Ctrl+F" TextChanged="Filter"
-                    ToolTip="Название темы, термин, код диагностики или идентификатор метода · Ctrl+F"/>
+                    ToolTip="Название, код диагностики, краткая инструкция и полный текст · Ctrl+F"/>
                 <TextBlock x:Name="SearchLabel" Text="Найти в справке · Ctrl+F" Style="{StaticResource Note}" Margin="10,0"
                     VerticalAlignment="Center" IsHitTestVisible="False" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
             </Grid>
@@ -86,15 +87,58 @@
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
-                <ScrollViewer x:Name="Body" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                <ScrollViewer x:Name="Body" SizeChanged="ArrangeArticle" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                     Focusable="True" AutomationProperties.Name="Статья справки">
                     <StackPanel Margin="18,10,18,20" MaxWidth="710" HorizontalAlignment="Stretch">
                         <TextBlock x:Name="TopicTitle" Style="{StaticResource Heading}" FontSize="20"
                             AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"/>
-                        <TextBox x:Name="TopicText" PreviewMouseWheel="ScrollArticle" FontSize="15" TextWrapping="Wrap" TextBlock.LineHeight="23"
-                            BorderThickness="0" Padding="0" Background="White" IsReadOnly="True" IsReadOnlyCaretVisible="True"
-                            AcceptsReturn="True" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
-                            AutomationProperties.LabeledBy="{Binding ElementName=TopicTitle}"/>
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <ItemsControl x:Name="QuickSteps" AutomationProperties.Name="Краткая инструкция">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,2,0,3">
+                                            <TextBlock DockPanel.Dock="Left" Foreground="{StaticResource Accent}"
+                                                FontWeight="SemiBold" FontSize="15" LineHeight="21" Width="23" Text="{Binding Number}"/>
+                                            <TextBlock Text="{Binding Action}" TextWrapping="Wrap" FontSize="15" LineHeight="21"/>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <StackPanel x:Name="FigureBlock" Grid.Row="1" Margin="0,10,0,0" Visibility="Collapsed">
+                                <Border BorderBrush="{StaticResource Stroke}" BorderThickness="1" Background="White">
+                                    <Image x:Name="Illustration" Stretch="Uniform" Cursor="Hand" ToolTip="Увеличить схему"
+                                        MouseLeftButtonUp="OpenFigure"/>
+                                </Border>
+                                <DockPanel Margin="0,7,0,4">
+                                    <Button x:Name="ExpandFigure" DockPanel.Dock="Right" Content="Увеличить" Click="OpenFigure"
+                                        AutomationProperties.Name="Увеличить схему" ToolTip="Открыть крупную схему"
+                                        Margin="10,0,0,0" MinHeight="27" Padding="8,3" VerticalAlignment="Top"/>
+                                    <TextBlock x:Name="FigureCaption" Style="{StaticResource Note}" TextWrapping="Wrap"
+                                        LineHeight="18" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="DetailHint" Visibility="Collapsed" Margin="0,8,0,1" Foreground="{StaticResource Accent}"
+                            Text="Совпадение с запросом есть в подробностях." TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                        <Expander x:Name="Details" Header="Подробности" Margin="0,8,0,0"
+                            Foreground="{StaticResource Ink}" FontWeight="SemiBold" Padding="0,5"
+                            Expanded="DetailsChanged" Collapsed="DetailsChanged"
+                            AutomationProperties.AcceleratorKey="Ctrl+D" AutomationProperties.Name="Подробности">
+                            <Expander.HeaderTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding}" Foreground="{StaticResource Accent}"/>
+                                        <TextBlock Text="Ctrl+D" Margin="10,1,0,0" Style="{StaticResource Note}" FontWeight="Normal"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </Expander.HeaderTemplate>
+                            <TextBox x:Name="TopicText" PreviewMouseWheel="ScrollArticle" FontSize="15" FontWeight="Normal"
+                                TextWrapping="Wrap" TextBlock.LineHeight="23" Margin="0,6,0,0"
+                                BorderThickness="0" Padding="0" Background="White" IsReadOnly="True" IsReadOnlyCaretVisible="True"
+                                AcceptsReturn="True" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
+                                AutomationProperties.LabeledBy="{Binding ElementName=TopicTitle}"/>
+                        </Expander>
                         <StackPanel x:Name="Related" Margin="0,18,0,0">
                             <Border Height="1" Background="{StaticResource Stroke}" Margin="0,0,0,12"/>
                             <TextBlock Text="См. также" Style="{StaticResource Heading}" FontSize="16"/>
@@ -105,4 +149,31 @@
             </Border>
         </Grid>
     </DockPanel>
+    <DockPanel x:Name="Inspection" Visibility="Collapsed" Background="White" Margin="10">
+        <DockPanel DockPanel.Dock="Top" Margin="10,8,10,6">
+            <Button x:Name="ReturnToArticle" Content="К статье" Click="CloseFigure" ToolTip="Вернуться к статье · Esc"
+                AutomationProperties.AcceleratorKey="Esc" DockPanel.Dock="Left"/>
+            <Button x:Name="FitFigure" DockPanel.Dock="Right" Margin="6,2,0,2" Content="Вписать"
+                Click="FitImage" ToolTip="Показать всю схему · Home"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="Reduce" Content="−" Width="36" Click="ReduceImage" ToolTip="Уменьшить · минус"
+                    AutomationProperties.Name="Уменьшить масштаб"/>
+                <TextBlock x:Name="ZoomLabel" VerticalAlignment="Center" TextAlignment="Center" MinWidth="53"
+                    Margin="0,0,5,0" AutomationProperties.LiveSetting="Polite"/>
+                <Button x:Name="Magnify" Content="+" Width="36" Click="EnlargeImage" ToolTip="Увеличить · плюс"
+                    AutomationProperties.Name="Увеличить масштаб"/>
+            </StackPanel>
+            <TextBlock Text="{Binding Text,ElementName=TopicTitle}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"
+                VerticalAlignment="Center" Margin="9,0,12,0"/>
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Bottom" Margin="14,8,14,12" Text="{Binding Text,ElementName=FigureCaption}"
+            TextWrapping="Wrap" FontSize="15" LineHeight="21"/>
+        <ScrollViewer x:Name="FigureViewport" Focusable="True" PanningMode="Both" SizeChanged="ResizeFigure"
+            AutomationProperties.Name="Увеличенная схема" AutomationProperties.HelpText="Плюс и минус меняют масштаб. Стрелки перемещают схему. Esc возвращает к статье."
+            Margin="9,0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+            HorizontalContentAlignment="Center" VerticalContentAlignment="Center" PreviewMouseWheel="ZoomWheel">
+            <Image x:Name="LargeFigure" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </ScrollViewer>
+    </DockPanel>
+    </Grid>
 </Window>

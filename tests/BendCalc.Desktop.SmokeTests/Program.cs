@@ -310,6 +310,7 @@ internal static partial class Program
         help.Close();
         OnboardingWindowChecks(main);
         ContextHelpChecks(main);
+        VisualHelpChecks(main);
         workspace.NewDocument();
         tabs.SelectedItem = main.FindName("GeometryTab");
         Pump(main);
